@@ -89,7 +89,7 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/changes/'+minorCr.id+'/approve','POST',{},'irbiam_session='+secondCaeToken)).body.plan.status,'APPROVED');
   const actors=(await req('/api/execution-actors','GET',undefined,c)).body;
   const lead=actors.find(x=>x.role==='AUDITOR'),owner=actors.find(x=>x.role==='AUDITEE');
-  const engagementBody={plan_id:successor.id,au_id:au.id,code:'ENG1',objective:'Synthetic audit',scope:'Synthetic controls',lead_id:lead.id,auditee_id:owner.id};
+  const engagementBody={plan_id:minor.id,au_id:au.id,code:'ENG1',objective:'Synthetic audit',scope:'Synthetic controls',lead_id:lead.id,auditee_id:owner.id};
   const assignmentReq=await create('skill-requirements',{au_id:au.id,skill_code:'ASSIGNMENT',min_proficiency:4,evidence_ref:'DEMO-ASSIGN-REQ'},a);
   assert.equal((await req('/api/skill-requirements/'+assignmentReq.id+'/approve','POST',{},c)).status,200);
   assert.equal((await req('/api/engagements','POST',engagementBody,c)).status,409);
