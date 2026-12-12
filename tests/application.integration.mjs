@@ -319,6 +319,16 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   const retested=(await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body;assert.equal(retested.decision,'HOLD');assert.equal(retested.mandatoryPass,1);assert.equal(retested.criticalFailures,0);
   assert.equal((await req('/api/readiness','POST',{...retest,kind:'UAT',item_code:'UAT-601',supersedes_id:null},qa)).status,400);
   assert.equal((await req('/api/readiness','GET',undefined,c)).body.filter(x=>x.release_ref==='DEMO-R1'&&x.item_code==='C01').length,2);
+  assert.equal((await req('/api/uat-modules','GET',undefined,qa)).body.length,60);
+  assert.equal((await req('/api/uat-modules','GET',undefined,p)).status,403);
+  const controlEvidenceGroup=(await req('/api/release-evidence/DEMO-R1/CONTROL','GET',undefined,c)).body;assert.equal(controlEvidenceGroup.items.length,20);assert.equal(controlEvidenceGroup.items[0].revision,2);assert.equal(controlEvidenceGroup.items[0].accepted_result,'PASS');assert.equal(controlEvidenceGroup.history.length,2);
+  const last=(await req('/api/release-evidence/DEMO-R1/M60','GET',undefined,qa)).body;assert.equal(last.items.length,10);assert.equal(last.items.at(-1).item_code,'UAT-600');assert.ok(last.items.every(x=>x.evidence_status==='NOT_RUN'));
+  const finalUat=await create('readiness',{...retest,kind:'UAT',item_code:'UAT-600',supersedes_id:null},qa);
+  assert.equal((await req('/api/release-evidence/DEMO-R1/M60','GET',undefined,c)).body.items.at(-1).evidence_status,'DRAFT');
+  assert.equal((await req('/api/readiness/'+finalUat.id+'/accept','POST',{},c)).status,200);
+  assert.equal((await req('/api/release-evidence/DEMO-R1/M60','GET',undefined,qa)).body.items.at(-1).accepted_result,'PASS');
+  assert.equal((await req('/api/release-evidence/OTHER-RELEASE/M60','GET',undefined,c)).body.items.at(-1).evidence_status,'NOT_RUN');
+  assert.equal((await req('/api/release-evidence/DEMO-R1/M60','GET',undefined,o)).status,403);
   const own=(await admin.query("SELECT id FROM irbiam_identity.account WHERE username='auditor'")).rows[0].id;
   const other=(await admin.query("SELECT id FROM irbiam_identity.account WHERE username='other'")).rows[0].id;
   const extraToken=newToken(),extra=(await admin.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes') RETURNING id",[tokenHash(extraToken),own])).rows[0];
