@@ -67,12 +67,15 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f db/024_evidence_revision.sql
       - run: psql -v ON_ERROR_STOP=1 -f db/025_event_integrity.sql
       - run: psql -v ON_ERROR_STOP=1 -f db/026_engagement_readiness.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/027_identity_separation.sql
       - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_ci LOGIN PASSWORD 'disposable-ci-app-only' IN ROLE irbiam_app NOSUPERUSER NOBYPASSRLS"
+      - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_auth_ci LOGIN PASSWORD 'disposable-ci-auth-only' IN ROLE irbiam_auth NOSUPERUSER NOBYPASSRLS"
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run test:integration
         env:
           TEST_ADMIN_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_test
           TEST_APP_DATABASE_URL: postgresql://irbiam_ci:disposable-ci-app-only@localhost:5432/irbiam_test
+          TEST_AUTH_DATABASE_URL: postgresql://irbiam_auth_ci:disposable-ci-auth-only@localhost:5432/irbiam_test
       - run: npm run seed:demo && npm run seed:demo
         env:
           DEMO_SEED_CONFIRM: SYNTHETIC_ONLY

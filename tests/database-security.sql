@@ -18,3 +18,9 @@ DO $$ DECLARE t record; n bigint; BEGIN
  END LOOP;
 END $$;
 ROLLBACK;
+
+DO $$ BEGIN
+ IF has_column_privilege('irbiam_ci','irbiam_identity.account','password_hash','SELECT') OR has_column_privilege('irbiam_ci','irbiam_identity.account','mfa_secret_encrypted','SELECT') OR has_column_privilege('irbiam_ci','irbiam_identity.account','mfa_last_step','UPDATE') OR has_table_privilege('irbiam_ci','irbiam_identity.session','SELECT,INSERT,DELETE') THEN RAISE EXCEPTION 'business role can access credentials/session'; END IF;
+ IF has_table_privilege('irbiam_auth_ci','irbiam.risk_event','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege('irbiam_auth_ci','irbiam.audit_plan','SELECT,INSERT,UPDATE,DELETE') OR pg_has_role('irbiam_auth_ci','irbiam_app','MEMBER') OR pg_has_role('irbiam_ci','irbiam_auth','MEMBER') THEN RAISE EXCEPTION 'auth role can access business data'; END IF;
+ IF NOT has_column_privilege('irbiam_auth_ci','irbiam_identity.account','password_hash','SELECT') OR NOT has_column_privilege('irbiam_ci','irbiam_identity.account','role','SELECT') THEN RAISE EXCEPTION 'required role grants missing'; END IF;
+END $$;

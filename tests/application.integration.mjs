@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import pg from 'pg';import {createApp} from '../src/server.mjs';import {hashPassword} from '../src/identity.mjs';
 process.env.NODE_ENV='test';
 test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',async()=>{
- const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_DATABASE_URL});const pool=new pg.Pool({connectionString:process.env.TEST_APP_DATABASE_URL});const server=await createApp({pool,origin:'http://test.local',secure:false});
+ const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_DATABASE_URL});const pool=new pg.Pool({connectionString:process.env.TEST_APP_DATABASE_URL});const authPool=new pg.Pool({connectionString:process.env.TEST_AUTH_DATABASE_URL});const server=await createApp({pool,authPool,origin:'http://test.local',secure:false});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  const pw='synthetic-ci-password-only',e1='10000000-0000-4000-8000-000000000001',e2='10000000-0000-4000-8000-000000000002';
  async function req(path,method='GET',data,cookie,origin='http://test.local'){const r=await fetch(base+path,{method,headers:{origin,...(cookie?{cookie}:{}),...(data!==undefined?{'content-type':'application/json'}:{})},body:data===undefined?undefined:JSON.stringify(data)});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
@@ -276,5 +276,5 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/readiness','GET',undefined,c)).body.filter(x=>x.release_ref==='DEMO-R1'&&x.item_code==='C01').length,2);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
- }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
+ }finally{await new Promise(r=>server.close(r));await pool.end();await authPool.end();await admin.end();}
 });
