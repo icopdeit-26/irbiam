@@ -27,7 +27,7 @@ module_id,module,status,implementation_reference,scope_limit
 "M26","Assurance Mapping","PARTIAL","src/intelligence.mjs","single provider review"
 "M27","Assurance Reliance","PARTIAL","src/intelligence.mjs","five criteria and gap"
 "M28","Dynamic Audit Universe","PARTIAL","src/server.mjs","basic AU register"
-"M29","Mandatory Audit Register","NOT_STARTED","",""
+"M29","Mandatory Audit Register","PARTIAL","src/mandatory.mjs","verified reference, independent approval, plan coverage gate"
 "M30","Inherent Risk","PARTIAL","src/engine.mjs","versioned scoring"
 "M31","Control Effectiveness","PARTIAL","src/engine.mjs","versioned scoring"
 "M32","Residual Risk","PARTIAL","src/engine.mjs","versioned scoring"

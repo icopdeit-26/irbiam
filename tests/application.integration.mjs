@@ -108,6 +108,11 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/regulations/'+reg.id+'/verify','POST',{},a)).status,403);
   assert.equal((await req('/api/regulations/'+reg.id+'/verify','POST',{},compliance)).body.verification_status,'VERIFIED');
   assert.equal((await req('/api/regulations','GET',undefined,o)).body.length,0);
+  const obligation=await create('mandatory-audits',{au_id:au.id,regulation_id:reg.id,code:'DEMO-MANDATORY',due_date:'2027-01-01',rationale:'Synthetic requirement',evidence_ref:'DEMO-MANDATORY'},a);
+  assert.equal((await req('/api/mandatory-audits/'+obligation.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/mandatory-audits/'+obligation.id+'/approve','POST',{},compliance)).body.status,'APPROVED');
+  assert.equal((await req('/api/plans','POST',{...planBody,version:4,items:[{assessment_id:assessment.id,due:true,hours:100}]},c)).status,409);
+  assert.equal((await req('/api/mandatory-audits','GET',undefined,o)).body.length,0);
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
