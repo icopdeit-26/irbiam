@@ -128,6 +128,22 @@ jobs:
         with:
           node-version: '22'
       - run: npm run release:manifest
+      - name: Create and verify exact checkout source bundle
+        run: |
+          git archive --format=tar.gz --output=release-evidence/irbiam-source.tar.gz HEAD
+          mkdir -p /tmp/irbiam-release-extracted
+          tar -xzf release-evidence/irbiam-source.tar.gz -C /tmp/irbiam-release-extracted
+          npm run release:verify -- /tmp/irbiam-release-extracted release-evidence/manifest.json "$GITHUB_SHA"
+          (cd release-evidence && sha256sum irbiam-source.tar.gz manifest.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: irbiam-verified-source-release
+          path: |
+            release-evidence/irbiam-source.tar.gz
+            release-evidence/manifest.json
+            release-evidence/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: irbiam-release-manifest

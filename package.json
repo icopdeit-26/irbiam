@@ -1,6 +1,6 @@
 {
   "name": "irbiam",
-  "version": "0.43.0",
+  "version": "0.44.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,7 +10,7 @@
     "pg": "8.16.3"
   },
   "scripts": {
-    "test": "node --test tests/engine.test.mjs tests/identity.test.mjs tests/mfa.test.mjs tests/readiness.test.mjs tests/scoring-evidence.test.mjs tests/profile.test.mjs tests/red-governance.test.mjs tests/forward-risk.test.mjs tests/resources.test.mjs tests/sampling.test.mjs tests/quality.test.mjs tests/timesheet.test.mjs tests/monitoring.test.mjs tests/deployment.test.mjs tests/migration-ledger.test.mjs tests/workspace.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/identity.test.mjs tests/mfa.test.mjs tests/readiness.test.mjs tests/scoring-evidence.test.mjs tests/profile.test.mjs tests/red-governance.test.mjs tests/forward-risk.test.mjs tests/resources.test.mjs tests/sampling.test.mjs tests/quality.test.mjs tests/timesheet.test.mjs tests/monitoring.test.mjs tests/deployment.test.mjs tests/migration-ledger.test.mjs tests/workspace.test.mjs tests/release-bundle.test.mjs",
     "demo": "node src/demo.mjs",
     "start": "node src/server.mjs",
     "test:integration": "node --test tests/application.integration.mjs tests/mfa.integration.mjs",
@@ -23,6 +23,7 @@
     "test:browser": "node tests/browser.integration.mjs",
     "test:load": "node tests/load.integration.mjs",
     "test:https": "node tests/https.integration.mjs",
-    "release:manifest": "node scripts/release-manifest.mjs"
+    "release:manifest": "node scripts/release-manifest.mjs",
+    "release:verify": "node scripts/verify-release.mjs"
   }
 }

@@ -1,0 +1,2 @@
+# Verified release bundle
+CI creates an archive from the tested checkout only after existing tests succeed, extracts it to an empty directory and verifies its exact inventory, per-file SHA-256, version and migration checksums against the manifest and expected checkout SHA. Six negative/positive unit test groups cover tamper, missing/extra files, SHA, migration drift, symlink and path traversal. Source bundle plus checksums retained for 30 days. No deployment or independent signature, no role or account changes, no real UAT acceptance.
