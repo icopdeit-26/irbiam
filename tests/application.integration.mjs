@@ -8,11 +8,11 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
  try{
   await admin.query('INSERT INTO irbiam.entity(id,code,name) VALUES($1,$2,$3),($4,$5,$6)',[e1,'CI-A','Synthetic A',e2,'CI-B','Synthetic B']);
   const hash=await hashPassword(pw);
-  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['cae','CAE',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
+  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['cae','CAE',e1],['board','BOARD_REVIEWER',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
   assert.equal((await req('/api/events')).status,401);
   assert.equal((await req('/api/login','POST',{username:'master',password:pw},null,'http://wrong')).status,403);
   const login=async username=>{const r=await req('/api/login','POST',{username,password:pw});assert.equal(r.status,200);return r.cookie;};
-  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other'),k=await login('checker'),c=await login('cae');
+  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other'),k=await login('checker'),c=await login('cae'),board=await login('board');
   const create=async(path,data,cookie)=>{const r=await req('/api/'+path,'POST',data,cookie);assert.equal(r.status,201,JSON.stringify(r.body));return r.body;};
   const org=await create('master/organization_unit',{code:'O1',name:'Org'},m);
   const au=await create('master/auditable_unit',{code:'AU1',name:'Unit',org_id:org.id},m);
@@ -52,6 +52,18 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/assessments/'+assessment.id+'/approve','POST',{},a)).status,403);
   assert.equal((await req('/api/assessments/'+assessment.id+'/approve','POST',{},c)).body.status,'APPROVED');
   assert.equal((await req('/api/assessments','GET',undefined,o)).body.length,0);
+  const mandatoryAssessment=await create('assessments',{...assessmentBody,inputs:{...assessmentBody.inputs,mandatory:true}},a);
+  assert.equal((await req('/api/assessments/'+mandatoryAssessment.id+'/approve','POST',{},c)).status,200);
+  const planBody={year:2027,version:1,capacity:{auditors:1,workingDays:10,hoursPerDay:8,nonAuditHours:0,coSourceHours:0,buffer:0},items:[{assessment_id:mandatoryAssessment.id,due:true,hours:100}],rationale:'Synthetic capacity example'};
+  const blocked=await create('plans',planBody,c);
+  assert.equal(blocked.approval_blocked,true);
+  assert.equal((await req('/api/plans/'+blocked.id+'/approve','POST',{},board)).status,409);
+  const feasible=await create('plans',{...planBody,version:2,capacity:{...planBody.capacity,workingDays:20}},c);
+  assert.equal(feasible.approval_blocked,false);
+  assert.equal((await req('/api/plans/'+feasible.id+'/approve','POST',{},c)).status,403);
+  assert.equal((await req('/api/plans/'+feasible.id+'/approve','POST',{},board)).body.status,'APPROVED');
+  assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,board)).body.items[0].disposition,'Planned');
+  assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,o)).status,404);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
