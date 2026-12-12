@@ -51,7 +51,7 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  const cookie=(v,age)=>'irbiam_session='+v+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(secure?'; Secure':'');
  return http.createServer(async(req,res)=>{try{
  const path=new URL(req.url,'http://localhost').pathname,method=req.method;
- if(method==='GET'&&['/','/app.js','/style.css'].includes(path)){const f=path==='/'?'index.html':path.slice(1);const content=await readFile(new URL('../public/'+f,import.meta.url),'utf8');return send(res,200,content,{'content-type':f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'});}
+ if(method==='GET'&&['/','/app.js','/style.css','/workspace.mjs'].includes(path)){const f=path==='/'?'index.html':path.slice(1);const content=await readFile(new URL('../public/'+f,import.meta.url),'utf8');return send(res,200,content,{'content-type':f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'});}
  if(method==='GET'&&path==='/health')return send(res,200,{status:'alive'});
  if(method==='GET'&&path==='/ready'){let ready=false;try{ready=await checkDatabaseReadiness(pool,authPool)&&await migrationReadiness(pool,authPool,manifest);}catch{}return send(res,ready?200:503,{status:ready?'ready':'unavailable'});}
  if(!path.startsWith('/api/'))throw fail(404,'not found');
