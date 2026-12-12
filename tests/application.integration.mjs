@@ -64,6 +64,13 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/plans/'+feasible.id+'/approve','POST',{},board)).body.status,'APPROVED');
   assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,board)).body.items[0].disposition,'Planned');
   assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,o)).status,404);
+  const successor=await create('plans',{...planBody,version:3,capacity:{...planBody.capacity,workingDays:25}},c);
+  assert.equal((await req('/api/plans/'+successor.id+'/approve','POST',{},board)).status,409);
+  const cr=await create('changes',{old_plan_id:feasible.id,new_plan_id:successor.id,trigger_type:'RESOURCE_SHORTFALL',rationale:'Synthetic reforecast',evidence_ref:'DEMO-CR'},c);
+  assert.equal((await req('/api/changes/'+cr.id+'/approve','POST',{},c)).status,403);
+  assert.equal((await req('/api/changes/'+cr.id+'/approve','POST',{},board)).body.plan.status,'APPROVED');
+  assert.equal((await req('/api/changes','GET',undefined,o)).body.length,0);
+  assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,board)).body.status,'APPROVED');
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
