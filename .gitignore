@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+coverage/
+private/
+*.xlsx
+*.pptx
+*.pem
+*.key
+fixtures/bnt-*
+docs/source-*
+docs/formula-inventory.csv
+docs/slide-index.json
+docs/workbook-inventory.json
