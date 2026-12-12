@@ -8,11 +8,11 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
  try{
   await admin.query('INSERT INTO irbiam.entity(id,code,name) VALUES($1,$2,$3),($4,$5,$6)',[e1,'CI-A','Synthetic A',e2,'CI-B','Synthetic B']);
   const hash=await hashPassword(pw);
-  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['cae','CAE',e1],['board','BOARD_REVIEWER',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
+  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['cae','CAE',e1],['board','BOARD_REVIEWER',e1],['auditee','AUDITEE',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
   assert.equal((await req('/api/events')).status,401);
   assert.equal((await req('/api/login','POST',{username:'master',password:pw},null,'http://wrong')).status,403);
   const login=async username=>{const r=await req('/api/login','POST',{username,password:pw});assert.equal(r.status,200);return r.cookie;};
-  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other'),k=await login('checker'),c=await login('cae'),board=await login('board');
+  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other'),k=await login('checker'),c=await login('cae'),board=await login('board'),auditee=await login('auditee');
   const create=async(path,data,cookie)=>{const r=await req('/api/'+path,'POST',data,cookie);assert.equal(r.status,201,JSON.stringify(r.body));return r.body;};
   const org=await create('master/organization_unit',{code:'O1',name:'Org'},m);
   const au=await create('master/auditable_unit',{code:'AU1',name:'Unit',org_id:org.id},m);
@@ -71,6 +71,26 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/changes/'+cr.id+'/approve','POST',{},board)).body.plan.status,'APPROVED');
   assert.equal((await req('/api/changes','GET',undefined,o)).body.length,0);
   assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,board)).body.status,'APPROVED');
+  const actors=(await req('/api/execution-actors','GET',undefined,c)).body;
+  const lead=actors.find(x=>x.role==='AUDITOR'),owner=actors.find(x=>x.role==='AUDITEE');
+  const engagement=await create('engagements',{plan_id:successor.id,au_id:au.id,code:'ENG1',objective:'Synthetic audit',scope:'Synthetic controls',lead_id:lead.id,auditee_id:owner.id},c);
+  assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'REPORT'},c)).status,409);
+  const paper=await create('papers',{engagement_id:engagement.id,code:'WP1',procedure_text:'Synthetic test',evidence_ref:'DEMO-EVIDENCE',conclusion:'Exception'},a);
+  assert.equal((await req('/api/papers/'+paper.id+'/approve','POST',{},c)).status,409);
+  assert.equal((await req('/api/papers/'+paper.id+'/submit','POST',{},a)).body.status,'SUBMITTED');
+  assert.equal((await req('/api/papers/'+paper.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/papers/'+paper.id+'/approve','POST',{},c)).body.status,'APPROVED');
+  const finding=await create('findings',{engagement_id:engagement.id,paper_id:paper.id,code:'F1',condition_text:'Synthetic condition',criteria:'Test criteria',cause:'Test cause',consequence:'Test impact',corrective_action:'Test action',rating:'HIGH',due_date:'2027-12-01'},a);
+  assert.equal((await req('/api/findings','GET',undefined,auditee)).body.length,0);
+  assert.equal((await req('/api/findings/'+finding.id+'/approve','POST',{},c)).body.status,'OPEN');
+  assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'DEMO-REPORT'},c)).body.status,'REPORTED');
+  assert.equal((await req('/api/engagements/'+engagement.id+'/close','POST',{},c)).status,409);
+  assert.equal((await req('/api/findings/'+finding.id+'/remediate','POST',{remediation_ref:'DEMO-FIX'},auditee)).body.status,'SUBMITTED');
+  assert.equal((await req('/api/findings/'+finding.id+'/close','POST',{},auditee)).status,403);
+  assert.equal((await req('/api/findings/'+finding.id+'/close','POST',{},c)).body.status,'CLOSED');
+  assert.equal((await req('/api/engagements/'+engagement.id+'/close','POST',{},c)).body.status,'CLOSED');
+  assert.equal((await req('/api/findings','GET',undefined,o)).status,403);
+  assert.equal((await req('/api/papers','GET',undefined,auditee)).status,403);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
