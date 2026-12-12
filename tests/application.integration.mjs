@@ -80,6 +80,21 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/changes/'+cr.id+'/endorse','POST',{},board)).status,403);
   assert.equal((await req('/api/changes/'+cr.id+'/endorse','POST',{},committee)).body.committee_id,committeeId);
   assert.equal((await req('/api/changes/'+cr.id+'/endorse','POST',{},committee)).status,409);
+  // An incomplete approval must fail at commit; the normal two-update API remains valid.
+  const boardActor=(await req('/api/me','GET',undefined,board)).body;
+  const integrityClient=await pool.connect();try{
+   await integrityClient.query('BEGIN');
+   await integrityClient.query("SELECT set_config('irbiam.entity_id',$1,true),set_config('irbiam.actor_id',$2,true)",[e1,boardActor.id]);
+   await assert.rejects(integrityClient.query('INSERT INTO irbiam.audit_plan_item SELECT * FROM irbiam.audit_plan_item WHERE plan_id=$1',[successor.id]),{code:'23514',message:'successor items frozen after change submission'});
+   await integrityClient.query('ROLLBACK');
+   await integrityClient.query('BEGIN');
+   await integrityClient.query("SELECT set_config('irbiam.entity_id',$1,true),set_config('irbiam.actor_id',$2,true)",[e1,boardActor.id]);
+   await integrityClient.query("UPDATE irbiam.plan_change SET status='APPROVED',checker_id=$2,approved_at=now() WHERE id=$1",[cr.id,boardActor.id]);
+   await assert.rejects(integrityClient.query('COMMIT'),{code:'23514',message:'approved plan change requires approved successor in same transaction'});
+   await integrityClient.query('ROLLBACK');
+  }finally{integrityClient.release();}
+  assert.equal((await admin.query('SELECT status FROM irbiam.plan_change WHERE id=$1',[cr.id])).rows[0].status,'DRAFT');
+  assert.equal((await admin.query('SELECT status FROM irbiam.audit_plan WHERE id=$1',[successor.id])).rows[0].status,'DRAFT');
   assert.equal((await req('/api/changes/'+cr.id+'/approve','POST',{},board)).body.plan.status,'APPROVED');
   assert.equal((await req('/api/changes','GET',undefined,o)).body.length,0);
   assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,board)).body.status,'APPROVED');
