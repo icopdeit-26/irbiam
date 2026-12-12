@@ -321,7 +321,7 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/readiness','GET',undefined,c)).body.filter(x=>x.release_ref==='DEMO-R1'&&x.item_code==='C01').length,2);
   assert.equal((await req('/api/uat-modules','GET',undefined,qa)).body.length,60);
   assert.equal((await req('/api/uat-modules','GET',undefined,p)).status,403);
-  const ctl=(await req('/api/release-evidence/DEMO-R1/CONTROL','GET',undefined,c)).body;assert.equal(ctl.items.length,20);assert.equal(ctl.items[0].revision,2);assert.equal(ctl.items[0].accepted_result,'PASS');assert.equal(ctl.history.length,2);
+  const controlEvidenceGroup=(await req('/api/release-evidence/DEMO-R1/CONTROL','GET',undefined,c)).body;assert.equal(controlEvidenceGroup.items.length,20);assert.equal(controlEvidenceGroup.items[0].revision,2);assert.equal(controlEvidenceGroup.items[0].accepted_result,'PASS');assert.equal(controlEvidenceGroup.history.length,2);
   const last=(await req('/api/release-evidence/DEMO-R1/M60','GET',undefined,qa)).body;assert.equal(last.items.length,10);assert.equal(last.items.at(-1).item_code,'UAT-600');assert.ok(last.items.every(x=>x.evidence_status==='NOT_RUN'));
   const finalUat=await create('readiness',{...retest,kind:'UAT',item_code:'UAT-600',supersedes_id:null},qa);
   assert.equal((await req('/api/release-evidence/DEMO-R1/M60','GET',undefined,c)).body.items.at(-1).evidence_status,'DRAFT');
