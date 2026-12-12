@@ -19,6 +19,7 @@ import {resourceRoute} from './resources.mjs';
 import {samplingRoute} from './sampling.mjs';
 import {qualityRoute} from './quality.mjs';
 import {timesheetRoute} from './timesheet.mjs';
+import {specialAuditRoute} from './special-audit.mjs';
 import {allowed,cookieToken,hashPassword,newToken,tokenHash,verifyPassword} from './identity.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
@@ -113,6 +114,7 @@ export async function createApp({pool,origin,secure=true,requireMfa=secure,mfaKe
  const sampling=await samplingRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(sampling)return send(res,...sampling);
  const quality=await qualityRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(quality)return send(res,...quality);
  const timesheet=await timesheetRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(timesheet)return send(res,...timesheet);
+ const special=await specialAuditRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(special)return send(res,...special);
  if(method==='GET'&&path==='/api/audit-log'){requireAction(a,'auditlog:read');return send(res,200,await tx(a,async c=>(await c.query('SELECT * FROM irbiam.activity_log ORDER BY created_at DESC LIMIT 200')).rows));}
  throw fail(404,'not found');
  }catch(e){const status=e.status||(['23503','23505','23514','22007','22008','22003'].includes(e.code)?409:500);if(status===500)console.error('request failed',e.code||e.name);if(!res.headersSent)send(res,status,{error:status===500?'internal error':e.status?e.message:'data constraint violation'});else res.end();}});

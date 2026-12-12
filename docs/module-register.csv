@@ -50,7 +50,7 @@ module_id,module,status,implementation_reference,scope_limit
 "M49","Fieldwork","PARTIAL","src/execution.mjs","paper procedures only"
 "M50","Finding Development","PARTIAL","src/execution.mjs","structured finding"
 "M51","Audit Reporting","PARTIAL","src/execution.mjs","report reference only"
-"M52","Special Audit","NOT_STARTED","",""
+"M52","Special Audit","PARTIAL","src/special-audit.mjs","restricted case lifecycle and evidence reference register"
 "M53","Continuous Auditing","NOT_STARTED","",""
 "M54","Data Analytics","NOT_STARTED","",""
 "M55","Regulatory Change Intelligence","NOT_STARTED","",""

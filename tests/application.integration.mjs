@@ -214,6 +214,16 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/implementation-roadmap/'+milestone.id+'/close','POST',{},c)).body.status,'CLOSED');
   const qs=(await req('/api/quality-summary','GET',undefined,c)).body[0];assert.equal(qs.gaps,1);assert.equal(qs.certified,false);
   assert.equal((await req('/api/gias-reviews','GET',undefined,o)).status,403);
+  const sc=await create('special-cases',{code:'DEMO-SPECIAL',au_id:au.id,title:'Synthetic case',scope:'Synthetic scope',authorization_ref:'DEMO-AUTH',lead_id:auditor.id},c);
+  assert.equal((await req('/api/special-cases','GET',undefined,a)).body.length,0);
+  assert.equal((await req('/api/special-cases','GET',undefined,p)).status,403);
+  assert.equal((await req('/api/special-cases/'+sc.id+'/authorize','POST',{},c)).status,403);
+  assert.equal((await req('/api/special-cases/'+sc.id+'/authorize','POST',{},board)).body.status,'AUTHORIZED');
+  assert.equal((await req('/api/special-cases/'+sc.id+'/submit','POST',{conclusion_ref:'DEMO-CONCLUSION'},a)).status,409);
+  await create('special-evidence',{case_id:sc.id,code:'E1',evidence_ref:'DEMO-REF',sha256:'a'.repeat(64),custody_note:'Synthetic hash reference only'},a);
+  assert.equal((await req('/api/special-cases/'+sc.id+'/submit','POST',{conclusion_ref:'DEMO-CONCLUSION'},a)).body.status,'SUBMITTED');
+  assert.equal((await req('/api/special-cases/'+sc.id+'/close','POST',{},board)).body.status,'CLOSED');
+  assert.equal((await req('/api/special-evidence','GET',undefined,o)).status,403);
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
