@@ -143,6 +143,18 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/taxonomy-assignments/'+duplicate.id+'/approve','POST',{},v)).status,409);
   const heat=(await req('/api/audit-risk-heatmap','GET',undefined,a)).body;assert.equal(heat.total,1);assert.equal(heat.assessed,1);assert.equal(heat.matrix.flat().reduce((s,n)=>s+n,0),1);
   assert.equal((await req('/api/audit-risk-heatmap','GET',undefined,o)).body.total,0);
+  const dictionary=await req('/api/red-dictionary','GET',undefined,a);assert.equal(dictionary.body.length,53);
+  const critical=(await req('/api/events','GET',undefined,p)).body.find(x=>x.code==='RECENT1');
+  const dossierBody={event_id:critical.id,process_id:process.id,title:'Synthetic critical near miss',description:'Synthetic description',location:'Demo branch',application:'Demo app',discovered_at:recent,reported_at:recent,flags:['CYBERSECURITY'],basel_type:'ET4',root_category:'Synthetic category',owner_ref:'Demo owner',due_date:'2027-12-01',evidence_ref:'DEMO-DOSSIER',confidentiality:'INTERNAL'};
+  assert.equal((await req('/api/red-dossiers','POST',{...dossierBody,description:''},p)).status,400);
+  const dossier=await create('red-dossiers',dossierBody,p);assert.equal(dossier.assessment_required,true);assert.equal(dossier.severity_timely,true);
+  assert.equal((await req('/api/red-dossiers/'+dossier.id+'/validate','POST',{},p)).status,403);
+  assert.equal((await req('/api/red-dossiers/'+dossier.id+'/validate','POST',{},v)).body.status,'VALIDATED');
+  const tasks=(await req('/api/escalation-tasks','GET',undefined,compliance)).body;assert.equal(tasks.length,1);assert.equal(tasks[0].task_type,'REGULATORY_ASSESSMENT');
+  assert.equal((await req('/api/escalation-tasks/'+tasks[0].id+'/acknowledge','POST',{decision:'REPORT_REQUIRED',reason:'Synthetic assessment'},c)).status,409);
+  assert.equal((await req('/api/escalation-tasks/'+tasks[0].id+'/acknowledge','POST',{decision:'REPORT_REQUIRED',reason:'Synthetic compliance review'},compliance)).body.status,'ACKNOWLEDGED');
+  assert.equal((await req('/api/escalation-tasks','GET',undefined,board)).body[0].task_type,'GOVERNANCE_NOTICE');
+  assert.equal((await req('/api/red-dossiers','GET',undefined,o)).status,403);
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
