@@ -1,0 +1,2 @@
+# Migration ledger and recovery rehearsal
+Checksum prefix verification, session advisory lock, atomic migration and ledger commit, no untracked adoption, rerun verification, both runtime pools read-only ledger and shared instance marker. CI exercises initial migration, rerun, synthetic seed, dump/restore and data/security/ledger verification. Physical environment proof, legacy baseline reconciliation, backup encryption, cluster role restoration, production RPO/RTO and formal acceptance remain open.

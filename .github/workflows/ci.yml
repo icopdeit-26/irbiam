@@ -15,6 +15,7 @@ jobs:
           node-version: '22'
       - run: npm test
       - run: npm run demo
+      - run: node scripts/check-syntax.mjs
   postgres:
     runs-on: ubuntu-latest
     services:
@@ -40,39 +41,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: psql -v ON_ERROR_STOP=1 -f db/001_foundation.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/smoke.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/002_application.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/003_recovery.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/004_assessment.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/005_audit_plan.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/006_dynamic.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/007_execution.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/008_risk_intelligence.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/009_governance.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/010_mfa.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/011_readiness.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/012_mandatory.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/013_risk_feedback.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/014_taxonomy.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/015_red_dossier.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/016_forward_risk.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/017_resources.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/018_sampling.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/019_quality.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/020_timesheet.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/021_special_audit.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/022_monitoring.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/023_change_intelligence.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/024_evidence_revision.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/025_event_integrity.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/026_engagement_readiness.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/027_identity_separation.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/028_session_governance.sql
-      - run: psql -v ON_ERROR_STOP=1 -f db/029_rbap_routing.sql
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Original foundation smoke on isolated database
+        run: |
+          createdb irbiam_smoke_test
+          PGDATABASE=irbiam_smoke_test psql -v ON_ERROR_STOP=1 -f db/001_foundation.sql
+          PGDATABASE=irbiam_smoke_test psql -v ON_ERROR_STOP=1 -f db/smoke.sql
+          dropdb irbiam_smoke_test
+      - name: Apply and rerun checksum migrations
+        run: npm run db:migrate && npm run db:migrate && npm run db:verify
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_test
+          MIGRATION_CONFIRM: APPLY_REVIEWED_MIGRATIONS
       - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_ci LOGIN PASSWORD 'disposable-ci-app-only' IN ROLE irbiam_app NOSUPERUSER NOBYPASSRLS"
       - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_auth_ci LOGIN PASSWORD 'disposable-ci-auth-only' IN ROLE irbiam_auth NOSUPERUSER NOBYPASSRLS"
-      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run test:integration
         env:
           TEST_ADMIN_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_test
@@ -85,3 +68,14 @@ jobs:
           DEMO_PASSWORD: disposable-ci-synthetic-only
       - run: psql -v ON_ERROR_STOP=1 -f tests/demo-seed.sql
       - run: psql -v ON_ERROR_STOP=1 -f tests/database-security.sql
+      - name: Backup and restore synthetic database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -e PGPASSWORD "$PG_CONTAINER" pg_dump -h 127.0.0.1 -U postgres --format=custom --dbname=irbiam_test > /tmp/irbiam-ci.dump
+          createdb irbiam_restore
+          docker exec -i -e PGPASSWORD "$PG_CONTAINER" pg_restore -h 127.0.0.1 -U postgres --exit-on-error --dbname=irbiam_restore < /tmp/irbiam-ci.dump
+          PGDATABASE=irbiam_restore psql -v ON_ERROR_STOP=1 -f tests/demo-seed.sql
+          PGDATABASE=irbiam_restore psql -v ON_ERROR_STOP=1 -f tests/database-security.sql
+          MIGRATION_DATABASE_URL=postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_restore npm run db:verify
+          rm -f /tmp/irbiam-ci.dump
