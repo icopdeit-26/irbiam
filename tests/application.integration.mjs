@@ -8,11 +8,11 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
  try{
   await admin.query('INSERT INTO irbiam.entity(id,code,name) VALUES($1,$2,$3),($4,$5,$6)',[e1,'CI-A','Synthetic A',e2,'CI-B','Synthetic B']);
   const hash=await hashPassword(pw);
-  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
+  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['cae','CAE',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
   assert.equal((await req('/api/events')).status,401);
   assert.equal((await req('/api/login','POST',{username:'master',password:pw},null,'http://wrong')).status,403);
   const login=async username=>{const r=await req('/api/login','POST',{username,password:pw});assert.equal(r.status,200);return r.cookie;};
-  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other'),k=await login('checker');
+  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other'),k=await login('checker'),c=await login('cae');
   const create=async(path,data,cookie)=>{const r=await req('/api/'+path,'POST',data,cookie);assert.equal(r.status,201,JSON.stringify(r.body));return r.body;};
   const org=await create('master/organization_unit',{code:'O1',name:'Org'},m);
   const au=await create('master/auditable_unit',{code:'AU1',name:'Unit',org_id:org.id},m);
@@ -39,6 +39,19 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/loss-summary','GET',undefined,a)).body[0].net_idr,'60');
   assert.equal((await req('/api/recovery','GET',undefined,o)).body.length,0);
   assert.equal((await req('/api/recovery/'+rec.id+'/approve','POST',{},k)).status,409);
+  const params={inherent:[20,10,10,10,10,10,10,10,10],control:[20,10,10,10,10,10,10,10,10],priority:[50,10,10,10,10,10],cefCap:.6,timeWindowMonths:24,priorityThresholds:[60,40,20],residualThresholds:[60,40,20],mandatoryMinimum:3};
+  const methodology=await create('methodology',{version:'SYNTHETIC-1',parameters:params},a);
+  const assessmentBody={au_id:au.id,methodology_id:methodology.id,inputs:{inherent:Array(9).fill(4),control:Array(9).fill(3),priority:[50,12,50,50,50],mandatory:false,material:false},rationale:'Synthetic test rationale',evidence_ref:'SYNTHETIC-ONLY'};
+  assert.equal((await req('/api/assessments','POST',assessmentBody,a)).status,409);
+  assert.equal((await req('/api/methodology/'+methodology.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/methodology/'+methodology.id+'/approve','POST',{},c)).body.status,'APPROVED');
+  assert.equal((await req('/api/assessments','POST',{...assessmentBody,inputs:{...assessmentBody.inputs,control:[]}},a)).status,400);
+  const assessment=await create('assessments',assessmentBody,a);
+  assert.equal(assessment.results.rri,52.5);
+  assert.equal(assessment.results.priority,51.25);
+  assert.equal((await req('/api/assessments/'+assessment.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/assessments/'+assessment.id+'/approve','POST',{},c)).body.status,'APPROVED');
+  assert.equal((await req('/api/assessments','GET',undefined,o)).body.length,0);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}

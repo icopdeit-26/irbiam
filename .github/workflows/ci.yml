@@ -44,6 +44,7 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f db/smoke.sql
       - run: psql -v ON_ERROR_STOP=1 -f db/002_application.sql
       - run: psql -v ON_ERROR_STOP=1 -f db/003_recovery.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/004_assessment.sql
       - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_ci LOGIN PASSWORD 'disposable-ci-app-only' IN ROLE irbiam_app NOSUPERUSER NOBYPASSRLS"
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run test:integration

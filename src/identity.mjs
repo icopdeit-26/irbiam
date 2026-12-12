@@ -12,7 +12,7 @@ export async function verifyPassword(password,stored){
 export const tokenHash=token=>createHash('sha256').update(token).digest('hex');
 export const newToken=()=>randomBytes(32).toString('base64url');
 export const permissions=Object.freeze({
- MASTER_ADMIN:['read','master:create'],RISK_REPORTER:['read','event:create'],RISK_VALIDATOR:['read','event:validate'],ACCOUNTING:['read','gl:create','recovery:create'],ACCOUNTING_REVIEWER:['read','recovery:approve'],AUDITOR:['read','auditlog:read'],CAE:['read','auditlog:read'],VIEWER:['read']
+ MASTER_ADMIN:['read','master:create'],RISK_REPORTER:['read','event:create'],RISK_VALIDATOR:['read','event:validate'],ACCOUNTING:['read','gl:create','recovery:create'],ACCOUNTING_REVIEWER:['read','recovery:approve'],AUDITOR:['read','auditlog:read','methodology:create','assessment:create'],CAE:['read','auditlog:read','methodology:approve','assessment:approve'],VIEWER:['read']
 });
 export function allowed(role,action){return Object.hasOwn(permissions,role)&&permissions[role].includes(action);}
 export function cookieToken(header=''){const match=header.match(/(?:^|;\s*)irbiam_session=([A-Za-z0-9_-]{43})(?:;|$)/);return match?.[1]??null;}
