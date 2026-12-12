@@ -255,6 +255,8 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/implementation-roadmap/'+milestone.id+'/close','POST',{},c)).body.status,'CLOSED');
   const qs=(await req('/api/quality-summary','GET',undefined,c)).body[0];assert.equal(qs.gaps,1);assert.equal(qs.certified,false);
   assert.equal((await req('/api/gias-reviews','GET',undefined,o)).status,403);
+  const unassigned=(await admin.query("INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,'unassigned-auditor',$2,'AUDITOR') RETURNING id",[e1,hash])).rows[0].id;
+  const unassignedToken=newToken();await admin.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')",[tokenHash(unassignedToken),unassigned]);const unrelated='irbiam_session='+unassignedToken;
   const sc=await create('special-cases',{code:'DEMO-SPECIAL',au_id:au.id,title:'Synthetic case',scope:'Synthetic scope',authorization_ref:'DEMO-AUTH',lead_id:auditor.id},c);
   assert.equal((await req('/api/special-cases','GET',undefined,a)).body.length,0);
   assert.equal((await req('/api/special-audit-log','GET',undefined,a)).body.length,0);
@@ -264,12 +266,30 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/special-cases/'+sc.id+'/authorize','POST',{},c)).status,403);
   assert.equal((await req('/api/special-cases/'+sc.id+'/authorize','POST',{},board)).body.status,'AUTHORIZED');
   assert.equal((await req('/api/special-cases/'+sc.id+'/submit','POST',{conclusion_ref:'DEMO-CONCLUSION'},a)).status,409);
+  assert.equal((await req('/api/special-cases','GET',undefined,unrelated)).body.length,0);
+  assert.equal((await req('/api/special-evidence','POST',{case_id:sc.id,code:'DENIED',evidence_ref:'DEMO',sha256:'b'.repeat(64),custody_note:'Denied'},unrelated)).status,409);
+  assert.equal((await req('/api/special-cases/'+sc.id+'/submit','POST',{conclusion_ref:'DENIED'},unrelated)).status,409);
   await create('special-evidence',{case_id:sc.id,code:'E1',evidence_ref:'DEMO-REF',sha256:'a'.repeat(64),custody_note:'Synthetic hash reference only'},a);
   assert.equal((await req('/api/special-cases/'+sc.id+'/submit','POST',{conclusion_ref:'DEMO-CONCLUSION'},a)).body.status,'SUBMITTED');
   assert.equal((await req('/api/special-cases/'+sc.id+'/close','POST',{},board)).body.status,'CLOSED');
   assert.equal((await req('/api/special-evidence','GET',undefined,o)).status,403);
   assert.equal((await req('/api/special-audit-log','GET',undefined,a)).body.length,5);
   assert.equal((await req('/api/special-audit-log','GET',undefined,board)).body.length,5);
+  assert.equal((await req('/api/special-audit-log','GET',undefined,unrelated)).body.length,0);
+  assert.equal((await req('/api/special-evidence','GET',undefined,unrelated)).body.length,0);
+  const scoped=await pool.connect();try{
+   await scoped.query('BEGIN');
+   await scoped.query("SELECT set_config('irbiam.entity_id',$1,true),set_config('irbiam.actor_id',$2,true)",[e1,unassigned]);
+   for(const table of ['special_case','special_evidence'])assert.equal((await scoped.query('SELECT count(*)::int n FROM irbiam.'+table)).rows[0].n,0);
+   assert.equal((await scoped.query("SELECT count(*)::int n FROM irbiam.activity_log WHERE left(action,8)='SPECIAL_'")).rows[0].n,0);
+   await scoped.query("SELECT set_config('irbiam.actor_id',$1,true)",[auditor.id]);
+   assert.equal((await scoped.query('SELECT count(*)::int n FROM irbiam.special_case')).rows[0].n,1);
+   assert.equal((await scoped.query('SELECT count(*)::int n FROM irbiam.special_evidence')).rows[0].n,1);
+   assert.equal((await scoped.query("SELECT count(*)::int n FROM irbiam.activity_log WHERE left(action,8)='SPECIAL_'")).rows[0].n,5);
+   await scoped.query("SELECT set_config('irbiam.actor_id','',true)");
+   assert.equal((await scoped.query('SELECT count(*)::int n FROM irbiam.special_case')).rows[0].n,0);
+   await scoped.query('ROLLBACK');
+  }finally{scoped.release();}
   assert.equal((await req('/api/special-audit-log','GET',undefined,o)).status,403);
   assert.ok((await req('/api/audit-log','GET',undefined,c)).body.every(row=>!row.action.startsWith('SPECIAL_')));
   const scan=await create('monitoring-runs',{request_key:'DEMO-SCAN-1'},a);assert.ok(scan.exception_count>0);
