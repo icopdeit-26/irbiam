@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {deploymentConfig,checkDatabaseReadiness} from './deployment.mjs';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
@@ -49,6 +50,7 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  const path=new URL(req.url,'http://localhost').pathname,method=req.method;
  if(method==='GET'&&['/','/app.js','/style.css'].includes(path)){const f=path==='/'?'index.html':path.slice(1);const content=await readFile(new URL('../public/'+f,import.meta.url),'utf8');return send(res,200,content,{'content-type':f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'});}
  if(method==='GET'&&path==='/health')return send(res,200,{status:'alive'});
+ if(method==='GET'&&path==='/ready'){let ready=false;try{ready=await checkDatabaseReadiness(pool,authPool);}catch{}return send(res,ready?200:503,{status:ready?'ready':'unavailable'});}
  if(!path.startsWith('/api/'))throw fail(404,'not found');
  if(method!=='GET'&&req.headers.origin!==origin)throw fail(403,'origin rejected');
  if(method==='POST'&&path==='/api/login'){
@@ -136,4 +138,15 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  throw fail(404,'not found');
  }catch(e){const status=e.status||(['23503','23505','23514','22007','22008','22003'].includes(e.code)?409:500);if(status===500)console.error('request failed',e.code||e.name);if(!res.headersSent)send(res,status,{error:status===500?'internal error':e.status?e.message:'data constraint violation'});else res.end();}});
 }
-if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){if(!process.env.DATABASE_URL||!process.env.AUTH_DATABASE_URL)throw Error('DATABASE_URL and AUTH_DATABASE_URL required');const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:10}),authPool=new pg.Pool({connectionString:process.env.AUTH_DATABASE_URL,max:5});const server=await createApp({pool,authPool,origin:process.env.APP_ORIGIN,secure:true});server.listen(Number(process.env.PORT||3000),'127.0.0.1');}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
+ const config=deploymentConfig(process.env);
+ const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:10,connectionTimeoutMillis:5000,statement_timeout:10000}),authPool=new pg.Pool({connectionString:process.env.AUTH_DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:10000});
+ try{
+ const server=await createApp({pool,authPool,origin:config.origin,secure:true});
+ if(!await checkDatabaseReadiness(pool,authPool))throw Error('required database schema unavailable');
+ server.requestTimeout=30000;server.headersTimeout=10000;server.keepAliveTimeout=5000;
+ let stopping=false;const stop=()=>{if(stopping)return;stopping=true;const deadline=setTimeout(()=>process.exit(1),15000);deadline.unref();server.close(async()=>{try{await Promise.all([pool.end(),authPool.end()]);clearTimeout(deadline);process.exitCode=0;}catch{process.exitCode=1;}});};process.once('SIGTERM',stop);process.once('SIGINT',stop);
+ server.on('error',()=>{console.error('server startup/listener failed');process.exit(1);});
+ server.listen(config.port,config.host,()=>console.log('IRBIAMS listening'));
+ }catch{await Promise.allSettled([pool.end(),authPool.end()]);console.error('IRBIAMS startup preflight failed');process.exitCode=1;}
+}

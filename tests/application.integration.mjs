@@ -9,6 +9,9 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   await admin.query('INSERT INTO irbiam.entity(id,code,name) VALUES($1,$2,$3),($4,$5,$6)',[e1,'CI-A','Synthetic A',e2,'CI-B','Synthetic B']);
   const hash=await hashPassword(pw);
   for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['cae','CAE',e1],['board','BOARD_REVIEWER',e1],['auditee','AUDITEE',e1],['compliance','COMPLIANCE_REVIEWER',e1],['qa','QA_REVIEWER',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
+  assert.equal((await req('/health')).body.status,'alive');
+  assert.equal((await req('/ready')).status,200);
+  assert.equal((await req('/ready')).body.status,'ready');
   assert.equal((await req('/api/events')).status,401);
   assert.equal((await req('/api/login','POST',{username:'master',password:pw},null,'http://wrong')).status,403);
   const login=async username=>{const r=await req('/api/login','POST',{username,password:pw});assert.equal(r.status,200);return r.cookie;};
