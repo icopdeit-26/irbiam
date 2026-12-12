@@ -85,6 +85,12 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/timesheets/'+ts.id+'/approve','POST',{},c)).body.status,'APPROVED');
   const performance=(await req('/api/audit-performance','GET',undefined,c)).body.find(r=>r.id===engagement.id);assert.equal(performance.approved_minutes,120);assert.equal(performance.pending_minutes,0);assert.equal(performance.varianceMinutes,-5880);
   assert.equal((await req('/api/timesheets','GET',undefined,o)).status,403);
+  const assistBody={engagement_id:engagement.id,code:'AI-DEMO-1',purpose:'AUDIT_PROGRAM',model_ref:'SYNTHETIC-FIXTURE-NOT-A-MODEL-CALL',source_ref:'DEMO-SOURCE',draft_text:'Synthetic imported draft; no generation occurred.',classification:'SYNTHETIC_ONLY'};
+  assert.equal((await req('/api/assistance-drafts','POST',{...assistBody,classification:'REAL_DATA'},a)).status,400);
+  const imported=await create('assistance-drafts',assistBody,a);
+  assert.equal((await req('/api/assistance-drafts/'+imported.id+'/review','POST',{decision:'ACCEPTED',review_note:'Synthetic review'},a)).status,403);
+  assert.equal((await req('/api/assistance-drafts/'+imported.id+'/review','POST',{decision:'REJECTED',review_note:'Synthetic rejection'},c)).body.status,'REJECTED');
+  assert.equal((await req('/api/assistance-drafts','GET',undefined,o)).status,403);
   const sampleBody={engagement_id:engagement.id,code:'DEMO-SAMPLE',population:['TX01','TX02','TX03','TX04','TX05'],sample_size:3,method:'RANDOM',rationale:'Synthetic selection',evidence_ref:'DEMO-POP'};
   assert.equal((await req('/api/samples','POST',{...sampleBody,population:['A','A']},a)).status,400);
   const sample=await create('samples',sampleBody,a);assert.equal(sample.selected.length,3);assert.equal(new Set(sample.selected).size,3);
@@ -232,6 +238,11 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/monitoring-exceptions/'+exceptions[0].id+'/review','POST',{review_note:'Synthetic review'},c)).body.status,'REVIEWED');
   assert.equal((await req('/api/monitoring-runs','GET',undefined,o)).status,403);
   const analytics=(await req('/api/loss-analytics','GET',undefined,a)).body;assert.ok(analytics.length>0);for(const row of analytics)assert.equal(BigInt(row.gross_idr)-BigInt(row.recovery_idr),BigInt(row.net_idr));
+  const regChange=await create('regulatory-changes',{reference_id:reg.id,au_id:au.id,code:'DEMO-CHANGE',change_summary:'Synthetic policy change',effective_date:'2027-01-01',impact:'Synthetic impact review',action_required:true,evidence_ref:'DEMO-CHANGE'},a);
+  assert.equal((await req('/api/regulatory-changes/'+regChange.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/regulatory-changes/'+regChange.id+'/approve','POST',{},compliance)).body.status,'APPROVED');
+  assert.ok((await req('/api/reassessment-signals','GET',undefined,c)).body.some(x=>x.signal_type==='REGULATORY_CHANGE'&&x.source_id===regChange.id));
+  assert.equal((await req('/api/regulatory-changes','GET',undefined,o)).status,403);
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
