@@ -61,5 +61,5 @@ try{
  await logout();assert.equal(await run(async()=> (await fetch('/api/me')).status),401);assert.deepEqual(exceptions,[]);console.log('BR-08 PASS logout, no uncaught browser exceptions');
 }finally{
  for(const p of pending.values()){clearTimeout(p.t);p.reject(Error('browser closed'));}pending.clear();if(ws)ws.close();if(chrome){chrome.kill('SIGTERM');await Promise.race([new Promise(r=>chrome.once('exit',r)),sleep(2000)]);if(chrome.exitCode===null)chrome.kill('SIGKILL');}
- if(server)await new Promise(r=>server.close(r));await Promise.all([pool.end(),authPool.end(),admin.end()]);await rm(dir,{recursive:true,force:true});
+ if(server)await new Promise(r=>server.close(r));await Promise.all([pool.end(),authPool.end(),admin.end()]);await rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200});
 }
