@@ -18,3 +18,21 @@ DO $$ DECLARE t record; n bigint; BEGIN
  END LOOP;
 END $$;
 ROLLBACK;
+
+DO $$ BEGIN
+ IF has_column_privilege('irbiam_ci','irbiam_identity.account','password_hash','SELECT') OR has_column_privilege('irbiam_ci','irbiam_identity.account','mfa_secret_encrypted','SELECT') OR has_column_privilege('irbiam_ci','irbiam_identity.account','mfa_last_step','UPDATE') OR has_table_privilege('irbiam_ci','irbiam_identity.session','SELECT,INSERT,DELETE') THEN RAISE EXCEPTION 'business role can access credentials/session'; END IF;
+ IF has_table_privilege('irbiam_auth_ci','irbiam.risk_event','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege('irbiam_auth_ci','irbiam.audit_plan','SELECT,INSERT,UPDATE,DELETE') OR pg_has_role('irbiam_auth_ci','irbiam_app','MEMBER') OR pg_has_role('irbiam_ci','irbiam_auth','MEMBER') THEN RAISE EXCEPTION 'auth role can access business data'; END IF;
+ IF NOT has_column_privilege('irbiam_auth_ci','irbiam_identity.account','password_hash','SELECT') OR NOT has_column_privilege('irbiam_ci','irbiam_identity.account','role','SELECT') THEN RAISE EXCEPTION 'required role grants missing'; END IF;
+END $$;
+
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='irbiam_identity' AND c.relname='account' AND c.relrowsecurity AND c.relforcerowsecurity) THEN RAISE EXCEPTION 'account RLS missing'; END IF;
+ IF has_table_privilege('irbiam_ci','irbiam_identity.session_audit','SELECT,INSERT,UPDATE,DELETE') OR has_table_privilege('irbiam_auth_ci','irbiam_identity.session_audit','SELECT,UPDATE,DELETE') THEN RAISE EXCEPTION 'session audit privileges excessive'; END IF;
+END $$;
+BEGIN;
+SET LOCAL ROLE irbiam_ci;
+SELECT set_config('irbiam.entity_id','',true);
+DO $$ BEGIN IF EXISTS(SELECT id FROM irbiam_identity.account) THEN RAISE EXCEPTION 'unscoped account metadata leak'; END IF; END $$;
+SELECT set_config('irbiam.entity_id','10000000-0000-4000-8000-000000000001',true);
+DO $$ BEGIN IF EXISTS(SELECT id FROM irbiam_identity.account WHERE entity_id<>'10000000-0000-4000-8000-000000000001') OR NOT EXISTS(SELECT id FROM irbiam_identity.account) THEN RAISE EXCEPTION 'account metadata tenant scope failed'; END IF; END $$;
+ROLLBACK;

@@ -1,0 +1,11 @@
+BEGIN;
+CREATE ROLE irbiam_auth NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
+GRANT USAGE ON SCHEMA irbiam_identity TO irbiam_auth;
+REVOKE SELECT ON irbiam_identity.account FROM irbiam_app;
+GRANT SELECT(id,entity_id,username,role,active) ON irbiam_identity.account TO irbiam_app;
+REVOKE UPDATE(mfa_last_step) ON irbiam_identity.account FROM irbiam_app;
+REVOKE SELECT,INSERT,DELETE ON irbiam_identity.session FROM irbiam_app;
+GRANT SELECT(id,entity_id,username,role,active,password_hash,mfa_secret_encrypted,mfa_last_step) ON irbiam_identity.account TO irbiam_auth;
+GRANT UPDATE(mfa_last_step) ON irbiam_identity.account TO irbiam_auth;
+GRANT SELECT,INSERT,DELETE ON irbiam_identity.session TO irbiam_auth;
+COMMIT;

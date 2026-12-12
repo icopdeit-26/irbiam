@@ -1,7 +1,7 @@
-import test from 'node:test';import assert from 'node:assert/strict';import pg from 'pg';import {createApp} from '../src/server.mjs';import {hashPassword} from '../src/identity.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import pg from 'pg';import {createApp} from '../src/server.mjs';import {hashPassword,tokenHash,newToken} from '../src/identity.mjs';
 process.env.NODE_ENV='test';
 test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',async()=>{
- const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_DATABASE_URL});const pool=new pg.Pool({connectionString:process.env.TEST_APP_DATABASE_URL});const server=await createApp({pool,origin:'http://test.local',secure:false});
+ const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_DATABASE_URL});const pool=new pg.Pool({connectionString:process.env.TEST_APP_DATABASE_URL});const authPool=new pg.Pool({connectionString:process.env.TEST_AUTH_DATABASE_URL});const server=await createApp({pool,authPool,origin:'http://test.local',secure:false});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  const pw='synthetic-ci-password-only',e1='10000000-0000-4000-8000-000000000001',e2='10000000-0000-4000-8000-000000000002';
  async function req(path,method='GET',data,cookie,origin='http://test.local'){const r=await fetch(base+path,{method,headers:{origin,...(cookie?{cookie}:{}),...(data!==undefined?{'content-type':'application/json'}:{})},body:data===undefined?undefined:JSON.stringify(data)});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
@@ -74,7 +74,16 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,board)).body.status,'APPROVED');
   const actors=(await req('/api/execution-actors','GET',undefined,c)).body;
   const lead=actors.find(x=>x.role==='AUDITOR'),owner=actors.find(x=>x.role==='AUDITEE');
-  const engagement=await create('engagements',{plan_id:successor.id,au_id:au.id,code:'ENG1',objective:'Synthetic audit',scope:'Synthetic controls',lead_id:lead.id,auditee_id:owner.id},c);
+  const engagementBody={plan_id:successor.id,au_id:au.id,code:'ENG1',objective:'Synthetic audit',scope:'Synthetic controls',lead_id:lead.id,auditee_id:owner.id};
+  const assignmentReq=await create('skill-requirements',{au_id:au.id,skill_code:'ASSIGNMENT',min_proficiency:4,evidence_ref:'DEMO-ASSIGN-REQ'},a);
+  assert.equal((await req('/api/skill-requirements/'+assignmentReq.id+'/approve','POST',{},c)).status,200);
+  assert.equal((await req('/api/engagements','POST',engagementBody,c)).status,409);
+  const skillBody={auditor_id:lead.id,skill_code:'ASSIGNMENT',proficiency:4,assessed_on:'2020-01-01',valid_until:'2099-12-31',evidence_ref:'DEMO-ASSIGN-SKILL'};
+  const assignmentSkill=await create('competencies',skillBody,a);assert.equal((await req('/api/competencies/'+assignmentSkill.id+'/approve','POST',{},c)).status,200);
+  const expiredSkill=await create('competencies',{...skillBody,assessed_on:'2021-01-01',valid_until:'2021-12-31'},a);assert.equal((await req('/api/competencies/'+expiredSkill.id+'/approve','POST',{},c)).status,200);
+  assert.equal((await req('/api/engagements','POST',engagementBody,c)).status,409);
+  const currentSkill=await create('competencies',{...skillBody,assessed_on:'2022-01-01'},a);assert.equal((await req('/api/competencies/'+currentSkill.id+'/approve','POST',{},c)).status,200);
+  const engagement=await create('engagements',engagementBody,c);assert.equal(engagement.competency_snapshot.status,'MATCH');assert.equal(engagement.competency_snapshot.requirements[0].competency_id,currentSkill.id);
   assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'REPORT'},c)).status,409);
   const timeBody={engagement_id:engagement.id,work_date:'2025-01-01',minutes:120,activity:'PLANNING',description:'Synthetic work',evidence_ref:'DEMO-TIME'};
   const ts=await create('timesheets',timeBody,a);
@@ -107,6 +116,13 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/findings/'+finding.id+'/approve','POST',{},c)).body.status,'OPEN');
   assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'DEMO-REPORT'},c)).status,409);
   assert.equal((await req('/api/samples/'+sample.id+'/approve','POST',{},c)).body.status,'APPROVED');
+  const pendingAssist=await create('assistance-drafts',{...assistBody,code:'AI-PENDING'},a);
+  assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'DEMO-REPORT'},c)).status,409);
+  assert.equal((await req('/api/assistance-drafts/'+pendingAssist.id+'/review','POST',{decision:'REJECTED',review_note:'Synthetic rejection'},c)).status,200);
+  const pendingTime=await create('timesheets',{...timeBody,activity:'FIELDWORK',minutes:60},a);
+  assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'DEMO-REPORT'},c)).status,409);
+  assert.equal((await req('/api/timesheets/'+pendingTime.id+'/submit','POST',{},a)).status,200);
+  assert.equal((await req('/api/timesheets/'+pendingTime.id+'/approve','POST',{},c)).status,200);
   assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'DEMO-REPORT'},c)).body.status,'REPORTED');
   assert.equal((await req('/api/engagements/'+engagement.id+'/close','POST',{},c)).status,409);
   assert.equal((await req('/api/findings/'+finding.id+'/remediate','POST',{remediation_ref:'DEMO-FIX'},auditee)).body.status,'SUBMITTED');
@@ -199,7 +215,7 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/competencies/'+skill.id+'/approve','POST',{},c)).status,200);
   const requirement=await create('skill-requirements',{au_id:au.id,skill_code:'IT',min_proficiency:4,evidence_ref:'DEMO-REQ'},a);
   assert.equal((await req('/api/skill-requirements/'+requirement.id+'/approve','POST',{},c)).status,200);
-  const match=(await req('/api/competency-match','GET',undefined,c)).body.find(x=>x.au_id===au.id&&x.auditor_id===auditor.id);assert.equal(match.status,'GAP');assert.equal(match.gaps[0].gap,1);
+  const match=(await req('/api/competency-match','GET',undefined,c)).body.find(x=>x.au_id===au.id&&x.auditor_id===auditor.id);assert.equal(match.status,'GAP');assert.equal(match.gaps.find(x=>x.skill_code==='IT').gap,1);
   const budgetBody={plan_id:successor.id,internal_hours:100,external_hours:0,internal_rate_idr:'100000',external_rate_idr:'500000',travel_idr:'1000000',other_idr:'0',budget_limit_idr:'12000000',evidence_ref:'DEMO-BUDGET'};
   assert.equal((await req('/api/resource-budgets','POST',{...budgetBody,internal_hours:99},c)).status,409);
   const budget=await create('resource-budgets',budgetBody,c);assert.equal(budget.estimated_idr,'11000000');
@@ -258,7 +274,21 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   const retested=(await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body;assert.equal(retested.decision,'HOLD');assert.equal(retested.mandatoryPass,1);assert.equal(retested.criticalFailures,0);
   assert.equal((await req('/api/readiness','POST',{...retest,kind:'UAT',item_code:'UAT-601',supersedes_id:null},qa)).status,400);
   assert.equal((await req('/api/readiness','GET',undefined,c)).body.filter(x=>x.release_ref==='DEMO-R1'&&x.item_code==='C01').length,2);
+  const own=(await admin.query("SELECT id FROM irbiam_identity.account WHERE username='auditor'")).rows[0].id;
+  const other=(await admin.query("SELECT id FROM irbiam_identity.account WHERE username='other'")).rows[0].id;
+  const extraToken=newToken(),extra=(await admin.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes') RETURNING id",[tokenHash(extraToken),own])).rows[0];
+  const otherId=(await admin.query("SELECT id FROM irbiam_identity.session WHERE account_id=$1",[other])).rows[0].id;
+  const sessions=(await req('/api/my-sessions','GET',undefined,a)).body;assert.equal(sessions.length,2);assert.equal(sessions.filter(s=>s.current).length,1);assert.ok(sessions.every(s=>!Object.hasOwn(s,'token_hash')&&!Object.hasOwn(s,'account_id')));
+  assert.equal((await req('/api/my-sessions/'+otherId+'/revoke','POST',{},a)).status,404);
+  assert.equal((await req('/api/my-sessions/'+extra.id+'/revoke','POST',{},a)).body.revoked,1);
+  assert.equal((await req('/api/me','GET',undefined,'irbiam_session='+extraToken)).status,401);
+  const anotherToken=newToken();await admin.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')",[tokenHash(anotherToken),own]);
+  assert.equal((await req('/api/my-sessions/revoke-others','POST',{},a)).body.revoked,1);
+  assert.equal((await req('/api/me','GET',undefined,'irbiam_session='+anotherToken)).status,401);
+  assert.equal((await req('/api/me','GET',undefined,a)).status,200);
+  assert.equal((await req('/api/me','GET',undefined,o)).status,200);
+  assert.equal((await admin.query('SELECT count(*)::int n FROM irbiam_identity.session_audit WHERE account_id=$1',[own])).rows[0].n,2);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
- }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
+ }finally{await new Promise(r=>server.close(r));await pool.end();await authPool.end();await admin.end();}
 });
