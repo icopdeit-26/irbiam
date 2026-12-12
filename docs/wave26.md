@@ -1,0 +1,2 @@
+# Risk event lifecycle hardening
+Database requires draft insert by active risk reporter and one-way validation by a different active risk validator. Event facts cannot change during validation. Validated events cannot revert to draft even with runtime SQL privileges. Synthetic seed now follows the same draft-to-validated lifecycle and remains idempotent. Direct SQL regression tests reject reverting validated events. No incident reopening/versioning yet; application identity remains trusted by DB, not independently authenticated at SQL layer.

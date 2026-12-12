@@ -25,6 +25,7 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/reconciliation','POST',{event_id:evt.id,gl_reference:'GL1',booked_idr:'99'},g)).status,409);
   assert.equal((await req('/api/events/'+evt.id+'/validate','POST',{},v)).body.status,'VALIDATED');
   assert.equal((await req('/api/events/'+evt.id+'/validate','POST',{},v)).status,409);
+  const dbc=await pool.connect();try{await dbc.query('BEGIN');await dbc.query("SELECT set_config('irbiam.entity_id',$1,true)",[e1]);await assert.rejects(dbc.query("UPDATE irbiam.risk_event SET status='DRAFT',validator_id=NULL,validated_at=NULL WHERE id=$1",[evt.id]),{code:'23514'});await dbc.query('ROLLBACK');}finally{dbc.release();}
   const gl=await create('reconciliation',{event_id:evt.id,gl_reference:'GL1',booked_idr:'99'},g);assert.equal(gl.status,'Unreconciled');
   assert.equal((await req('/api/dashboard','GET',undefined,a)).body.gl_exceptions,1);
   assert.equal((await req('/api/events','GET',undefined,o)).body.length,0);
@@ -248,6 +249,15 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},c)).body.status,'ACCEPTED');
   const gate=(await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body;assert.equal(gate.decision,'NO-GO');assert.equal(gate.maturity,null);assert.equal(gate.productionCertified,false);
+  const retest={release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'PASS',critical:true,evidence_ref:'DEMO-RETEST',notes:'Synthetic retest',supersedes_id:evidence.id};
+  assert.equal((await req('/api/readiness','POST',{...retest,supersedes_id:null},qa)).status,409);
+  const second=await create('readiness',retest,qa);assert.equal(second.revision,2);
+  assert.equal((await req('/api/readiness','POST',retest,qa)).status,409);
+  assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'NO-GO');
+  assert.equal((await req('/api/readiness/'+second.id+'/accept','POST',{},c)).status,200);
+  const retested=(await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body;assert.equal(retested.decision,'HOLD');assert.equal(retested.mandatoryPass,1);assert.equal(retested.criticalFailures,0);
+  assert.equal((await req('/api/readiness','POST',{...retest,kind:'UAT',item_code:'UAT-601',supersedes_id:null},qa)).status,400);
+  assert.equal((await req('/api/readiness','GET',undefined,c)).body.filter(x=>x.release_ref==='DEMO-R1'&&x.item_code==='C01').length,2);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
