@@ -155,6 +155,17 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/escalation-tasks/'+tasks[0].id+'/acknowledge','POST',{decision:'REPORT_REQUIRED',reason:'Synthetic compliance review'},compliance)).body.status,'ACKNOWLEDGED');
   assert.equal((await req('/api/escalation-tasks','GET',undefined,board)).body[0].task_type,'GOVERNANCE_NOTICE');
   assert.equal((await req('/api/red-dossiers','GET',undefined,o)).status,403);
+  const ratings={credit:2,market:2,liquidity:2,operational:2,legal:2,reputation:2,strategic:2,compliance:2,kpmr:2,evidence_ref:'DEMO-PROFILE'};
+  const baseProfile=await create('monthly-risk-profiles',{...ratings,period_date:'2025-01-01'},p);
+  const baseApproved=(await req('/api/monthly-risk-profiles/'+baseProfile.id+'/approve','POST',{},v)).body;assert.equal(baseApproved.composite_profile,2);assert.equal(baseApproved.delta_3m,null);
+  const nextProfile=await create('monthly-risk-profiles',{...ratings,period_date:'2025-04-01',kpmr:4},p);
+  assert.equal((await req('/api/monthly-risk-profiles/'+nextProfile.id+'/approve','POST',{},p)).status,403);
+  const nextApproved=(await req('/api/monthly-risk-profiles/'+nextProfile.id+'/approve','POST',{},v)).body;assert.equal(nextApproved.composite_profile,3);assert.equal(nextApproved.delta_3m,1);assert.equal(nextApproved.review_required,true);
+  const emerging=await create('emerging-risks',{au_id:au.id,code:'DEMO-ER',name:'Synthetic emerging risk',description:'Fictitious example',period_date:'2025-04-01',likelihood:4,impact:5,velocity:5,preparedness:3,leading_indicator:'Synthetic threshold',trigger_observed:true,owner_ref:'Demo owner',horizon:'0-12 months',evidence_ref:'DEMO-ER'},p);
+  assert.equal(Number(emerging.score),96);assert.equal(emerging.rating,'High');
+  assert.equal((await req('/api/emerging-risks/'+emerging.id+'/approve','POST',{},v)).status,200);
+  assert.ok((await req('/api/reassessment-signals','GET',undefined,c)).body.some(s=>s.signal_type==='EMERGING_RISK'&&s.source_id===emerging.id));
+  assert.equal((await req('/api/monthly-risk-profiles','GET',undefined,o)).body.length,0);
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
