@@ -1,0 +1,2 @@
+# Wave 03 candidate recovery ledger
+Adds independent recovery checker, draft-to-approved transition, per-event row lock and cumulative approved recovery bound, exact numeric loss summaries, and application activity logging. No real bank data. Database transaction isolation assumes default READ COMMITTED; concurrent approval test and isolation-level hardening remain required. No recovery correction/reversal or accounting GL linkage yet. Pilot only; release HOLD. Existing wave02 blockers remain.

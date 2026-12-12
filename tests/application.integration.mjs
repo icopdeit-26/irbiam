@@ -8,11 +8,11 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
  try{
   await admin.query('INSERT INTO irbiam.entity(id,code,name) VALUES($1,$2,$3),($4,$5,$6)',[e1,'CI-A','Synthetic A',e2,'CI-B','Synthetic B']);
   const hash=await hashPassword(pw);
-  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['auditor','AUDITOR',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
+  for(const [name,role,entity] of [['master','MASTER_ADMIN',e1],['reporter','RISK_REPORTER',e1],['validator','RISK_VALIDATOR',e1],['accounting','ACCOUNTING',e1],['checker','ACCOUNTING_REVIEWER',e1],['auditor','AUDITOR',e1],['other','VIEWER',e2]])await admin.query('INSERT INTO irbiam_identity.account(entity_id,username,password_hash,role) VALUES($1,$2,$3,$4)',[entity,name,hash,role]);
   assert.equal((await req('/api/events')).status,401);
   assert.equal((await req('/api/login','POST',{username:'master',password:pw},null,'http://wrong')).status,403);
   const login=async username=>{const r=await req('/api/login','POST',{username,password:pw});assert.equal(r.status,200);return r.cookie;};
-  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other');
+  const m=await login('master'),p=await login('reporter'),v=await login('validator'),g=await login('accounting'),a=await login('auditor'),o=await login('other'),k=await login('checker');
   const create=async(path,data,cookie)=>{const r=await req('/api/'+path,'POST',data,cookie);assert.equal(r.status,201,JSON.stringify(r.body));return r.body;};
   const org=await create('master/organization_unit',{code:'O1',name:'Org'},m);
   const au=await create('master/auditable_unit',{code:'AU1',name:'Unit',org_id:org.id},m);
@@ -30,6 +30,15 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/events','GET',undefined,o)).body.length,0);
   assert.equal((await req('/api/audit-log','GET',undefined,a)).body.length,7);
   assert.equal((await req('/api/audit-log','GET',undefined,p)).status,403);
+  const rec=await create('recovery',{event_id:evt.id,reference:'REC1',amount_idr:'40'},g);
+  assert.equal((await req('/api/recovery/'+rec.id+'/approve','POST',{},g)).status,403);
+  assert.equal((await req('/api/loss-summary','GET',undefined,a)).body[0].net_idr,'100');
+  assert.equal((await req('/api/recovery/'+rec.id+'/approve','POST',{},k)).body.status,'APPROVED');
+  const excessive=await create('recovery',{event_id:evt.id,reference:'REC2',amount_idr:'61'},g);
+  assert.equal((await req('/api/recovery/'+excessive.id+'/approve','POST',{},k)).status,409);
+  assert.equal((await req('/api/loss-summary','GET',undefined,a)).body[0].net_idr,'60');
+  assert.equal((await req('/api/recovery','GET',undefined,o)).body.length,0);
+  assert.equal((await req('/api/recovery/'+rec.id+'/approve','POST',{},k)).status,409);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
