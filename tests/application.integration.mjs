@@ -81,7 +81,7 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/changes/'+cr.id+'/endorse','POST',{},committee)).body.committee_id,committeeId);
   assert.equal((await req('/api/changes/'+cr.id+'/endorse','POST',{},committee)).status,409);
   // An incomplete approval must fail at commit; the normal two-update API remains valid.
-  const boardActor=(await req('/api/me','GET',undefined,board)).body;
+  const boardActor=(await admin.query("SELECT id FROM irbiam_identity.account WHERE entity_id=$1 AND username='board'",[e1])).rows[0];
   const integrityClient=await pool.connect();try{
    await integrityClient.query('BEGIN');
    await integrityClient.query("SELECT set_config('irbiam.entity_id',$1,true),set_config('irbiam.actor_id',$2,true)",[e1,boardActor.id]);
