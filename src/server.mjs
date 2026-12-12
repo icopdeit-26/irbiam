@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import pg from 'pg';
 import {parseMfaKey,decryptSecret,verifyTotp} from './mfa.mjs';
 import {assess,plan,capacity} from './engine.mjs';
+import {executiveRoute} from './executive.mjs';
 import {dynamicRoute} from './dynamic.mjs';
 import {executionRoute} from './execution.mjs';
 import {intelligenceRoute} from './intelligence.mjs';
@@ -119,6 +120,7 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  for(const [i,row] of result.rows.entries())await c.query('INSERT INTO irbiam.audit_plan_item(entity_id,plan_id,au_id,assessment_id,rank,mandatory,due,hours,disposition) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[a.entity_id,p.id,row.id,row.assessment_id,i+1,row.mandatory,row.due,row.hours/100,row.status]);
  await log(c,a,'PLAN_CREATED',p.id);return {...p,items:result.rows.map(r=>({...r,hours:r.hours/100}))};}));}
  if(method==='POST'&&planId?.[2]){requireAction(a,'plan:approve');return send(res,200,await tx(a,async c=>{const r=(await c.query("UPDATE irbiam.audit_plan SET status='APPROVED',checker_id=$1,approved_at=now() WHERE entity_id=$2 AND id=$3 AND status='DRAFT' AND NOT approval_blocked AND maker_id<>$1 RETURNING *",[a.id,a.entity_id,id(planId[1])])).rows[0];if(!r)throw fail(409,'plan unavailable or approval blocked');await log(c,a,'PLAN_APPROVED',r.id);return r;}));}
+ const executive=await executiveRoute({method,path,a,tx,fail,requireAction});if(executive)return send(res,...executive);
  const dynamic=await dynamicRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(dynamic)return send(res,...dynamic);
  const execution=await executionRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(execution)return send(res,...execution);
  const intelligence=await intelligenceRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(intelligence)return send(res,...intelligence);

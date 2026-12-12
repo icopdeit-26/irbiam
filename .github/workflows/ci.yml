@@ -67,6 +67,11 @@ jobs:
           DEMO_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_test
           DEMO_PASSWORD: disposable-ci-synthetic-only
       - run: psql -v ON_ERROR_STOP=1 -f tests/demo-seed.sql
+      - run: npm run test:executive
+        env:
+          TEST_APP_DATABASE_URL: postgresql://irbiam_ci:disposable-ci-app-only@localhost:5432/irbiam_test
+          TEST_AUTH_DATABASE_URL: postgresql://irbiam_auth_ci:disposable-ci-auth-only@localhost:5432/irbiam_test
+          DEMO_PASSWORD: disposable-ci-synthetic-only
       - run: psql -v ON_ERROR_STOP=1 -f tests/database-security.sql
       - name: Backup and restore synthetic database
         env:
