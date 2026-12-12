@@ -1,13 +1,19 @@
 {
   "name": "irbiam",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
+  "dependencies": {
+    "pg": "8.16.3"
+  },
   "scripts": {
-    "test": "node --test",
-    "demo": "node src/demo.mjs"
+    "test": "node --test tests/engine.test.mjs tests/identity.test.mjs",
+    "demo": "node src/demo.mjs",
+    "start": "node src/server.mjs",
+    "test:integration": "node --test tests/application.integration.mjs",
+    "bootstrap:user": "node scripts/bootstrap-user.mjs"
   }
 }
