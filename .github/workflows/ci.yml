@@ -69,10 +69,12 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f tests/demo-seed.sql
       - run: psql -v ON_ERROR_STOP=1 -f tests/database-security.sql
       - name: Backup and restore synthetic database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          pg_dump --format=custom --file=/tmp/irbiam-ci.dump
+          docker exec -e PGPASSWORD "$PG_CONTAINER" pg_dump -h 127.0.0.1 -U postgres --format=custom --dbname=irbiam_test > /tmp/irbiam-ci.dump
           createdb irbiam_restore
-          pg_restore --exit-on-error --dbname=irbiam_restore /tmp/irbiam-ci.dump
+          docker exec -i -e PGPASSWORD "$PG_CONTAINER" pg_restore -h 127.0.0.1 -U postgres --exit-on-error --dbname=irbiam_restore < /tmp/irbiam-ci.dump
           PGDATABASE=irbiam_restore psql -v ON_ERROR_STOP=1 -f tests/demo-seed.sql
           PGDATABASE=irbiam_restore psql -v ON_ERROR_STOP=1 -f tests/database-security.sql
           MIGRATION_DATABASE_URL=postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_restore npm run db:verify
