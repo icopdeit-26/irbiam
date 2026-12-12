@@ -1,3 +1,4 @@
+import {modules,groupItems,coverage} from './uat-catalog.mjs';
 export const maturityWeights=Object.freeze({GOVERNANCE:15,RISK_MANAGEMENT:15,RED:15,DATA_QUALITY:10,UNIVERSE:10,RISK_ASSESSMENT:10,ASSURANCE:5,RESOURCE:5,DYNAMIC_RBAP:10,CONTINUOUS_IMPROVEMENT:5});
 export const controls=Array.from({length:20},(_,i)=>'C'+String(i+1).padStart(2,'0'));
 export const gates=['CRITICAL_COMPLIANCE','SECURITY','BACKUP_RESTORE','ACCESS_REVIEW','DATA_MIGRATION','PERFORMANCE','WORKFLOW','BUSINESS_OWNER','RELEASE_APPROVAL','OPERATIONS'];
@@ -17,6 +18,12 @@ export function evaluateReadiness(rows){
  return {decision:critical>0?'NO-GO':go?'GO_CANDIDATE':'HOLD',mandatoryPass,mandatoryTotal:20,gatePass,gateTotal:gates.length,uatPass,uatTarget:600,criticalFailures:critical,maturity,pendingEvidence:pending,acceptedEvidence:accepted.length,productionCertified:false};
 }
 export async function readinessRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log}){
+ const groupMatch=path.match(/^\/api\/release-evidence\/([^/]+)\/(M(?:0[1-9]|[1-5][0-9]|60)|CONTROL|GATE|MATURITY)$/);
+ if(method==='GET'&&path==='/api/uat-modules'){requireAction(a,'readiness:read');return [200,modules];}
+ if(method==='GET'&&groupMatch){requireAction(a,'readiness:read');const release=str(decodeURIComponent(groupMatch[1]),80),group=groupMatch[2],kind=group.startsWith('M')&&group!=='MATURITY'?'UAT':group;
+ const items=kind==='UAT'?groupItems(group):(kind==='CONTROL'?controls:kind==='GATE'?gates:Object.keys(maturityWeights)).map(item_code=>({item_code,design_status:'BANK_POLICY_REVIEW_REQUIRED'}));
+ const rows=await tx(a,async c=>(await c.query('SELECT * FROM irbiam.readiness_evidence WHERE release_ref=$1 AND kind=$2 AND item_code=ANY($3::text[]) ORDER BY item_code,revision',[release,kind,items.map(x=>x.item_code)])).rows);
+ return [200,{release_ref:release,group,kind,items:coverage(group,rows,items),history:rows}];}
  const m=path.match(/^\/api\/(readiness|readiness-summary)(?:\/([^/]+)(?:\/(accept))?)?$/);if(!m)return null;const [,kind,obj,action]=m;
  if(method==='GET'&&kind==='readiness-summary'&&obj){requireAction(a,'readiness:read');return [200,await tx(a,async c=>evaluateReadiness((await c.query('SELECT * FROM irbiam.readiness_evidence WHERE release_ref=$1',[str(decodeURIComponent(obj),80)])).rows))];}
  if(method==='GET'&&kind==='readiness'&&!obj){requireAction(a,'readiness:read');return [200,await tx(a,async c=>(await c.query('SELECT * FROM irbiam.readiness_evidence ORDER BY created_at DESC LIMIT 200')).rows)];}
