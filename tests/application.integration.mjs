@@ -91,6 +91,16 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/engagements/'+engagement.id+'/close','POST',{},c)).body.status,'CLOSED');
   assert.equal((await req('/api/findings','GET',undefined,o)).status,403);
   assert.equal((await req('/api/papers','GET',undefined,auditee)).status,403);
+  const obs=await create('observations',{risk_id:risk.id,kind:'KRI',metric_code:'KRI1',period_date:'2025-01-01',actual:15,amber_limit:5,red_limit:10,direction:'HIGH_BAD',evidence_ref:'DEMO-KRI'},p);
+  assert.equal(obs.rating,'RED');
+  assert.equal((await req('/api/risk-signals','GET',undefined,a)).body[0].kri_red,0);
+  assert.equal((await req('/api/observations/'+obs.id+'/validate','POST',{},p)).status,403);
+  assert.equal((await req('/api/observations/'+obs.id+'/validate','POST',{},v)).body.status,'VALIDATED');
+  assert.equal((await req('/api/risk-signals','GET',undefined,a)).body[0].kri_red,1);
+  const assur=await create('assurance',{au_id:au.id,period_date:'2025-01-01',provider:'Synthetic provider',first_line:2,second_line:2,skai:1,external_coverage:0,independence:3,competency:3,methodology:3,evidence_quality:3,reporting:3,required_assurance:5,evidence_ref:'DEMO-ASSURANCE'},a);
+  assert.equal((await req('/api/assurance/'+assur.id+'/approve','POST',{},c)).body.status,'APPROVED');
+  assert.ok(Math.abs((await req('/api/assurance','GET',undefined,a)).body[0].calculated.gap-1.8)<1e-9);
+  assert.equal((await req('/api/observations','GET',undefined,o)).body.length,0);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await admin.end();}
