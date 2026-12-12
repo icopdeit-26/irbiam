@@ -96,6 +96,21 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await admin.query('SELECT status FROM irbiam.plan_change WHERE id=$1',[cr.id])).rows[0].status,'DRAFT');
   assert.equal((await admin.query('SELECT status FROM irbiam.audit_plan WHERE id=$1',[successor.id])).rows[0].status,'DRAFT');
   assert.equal((await req('/api/changes/'+cr.id+'/approve','POST',{},board)).body.plan.status,'APPROVED');
+  // Re-run the 033 validation body on populated synthetic history, then prove
+  // that a tenant-scoped application role cannot silently filter its scan.
+  const {readFile}=await import('node:fs/promises');
+  const {unwrapMigration}=await import('../src/migration-ledger.mjs');
+  const historySql=unwrapMigration(await readFile(new URL('../db/033_rbap_history_visibility.sql',import.meta.url),'utf8'));
+  const historyAdmin=await admin.connect();try{
+   await historyAdmin.query('BEGIN');
+   await historyAdmin.query(historySql);
+  }finally{try{await historyAdmin.query('ROLLBACK');}finally{historyAdmin.release();}}
+  const historyApp=await pool.connect();try{
+   await historyApp.query('BEGIN');
+   await historyApp.query("SELECT set_config('irbiam.entity_id',$1,true)",[e1]);
+   await assert.rejects(historyApp.query(historySql),{code:'42501'});
+  }finally{try{await historyApp.query('ROLLBACK');}finally{historyApp.release();}}
+
   assert.equal((await req('/api/changes','GET',undefined,o)).body.length,0);
   assert.equal((await req('/api/plans/'+feasible.id,'GET',undefined,board)).body.status,'APPROVED');
   const minor=await create('plans',{...planBody,version:4,capacity:{...planBody.capacity,workingDays:26}},c);
