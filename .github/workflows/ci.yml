@@ -1,0 +1,66 @@
+name: Foundation CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: npm run demo
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: irbiam_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: disposable-ci-only
+      PGDATABASE: irbiam_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: psql -v ON_ERROR_STOP=1 -f db/001_foundation.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/smoke.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/002_application.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/003_recovery.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/004_assessment.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/005_audit_plan.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/006_dynamic.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/007_execution.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/008_risk_intelligence.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/009_governance.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/010_mfa.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/011_readiness.sql
+      - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_ci LOGIN PASSWORD 'disposable-ci-app-only' IN ROLE irbiam_app NOSUPERUSER NOBYPASSRLS"
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run test:integration
+        env:
+          TEST_ADMIN_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_test
+          TEST_APP_DATABASE_URL: postgresql://irbiam_ci:disposable-ci-app-only@localhost:5432/irbiam_test
+      - run: npm run seed:demo && npm run seed:demo
+        env:
+          DEMO_SEED_CONFIRM: SYNTHETIC_ONLY
+          DEMO_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_test
+          DEMO_PASSWORD: disposable-ci-synthetic-only
+      - run: psql -v ON_ERROR_STOP=1 -f tests/demo-seed.sql

@@ -1,0 +1,7 @@
+# Wave 01 public-safe foundation
+
+Status: candidate, not production-ready. This is a sanitized subset of a local implementation. No source documents, bank methodology parameters, workbook-derived fixtures, formula inventories or source-derived test evidence are published here. Synthetic examples are deliberately different from bank policy. The local original remains outside this public repository.
+
+Scope: generic loss reconciliation, severity, four-layer scoring, capacity and planning (partial M16/M18/M30–M33/M35/M37). Nine candidate database tables. CI unit tests and disposable PostgreSQL smoke tests. No web UI, persistence API, authenticated identity, approval service, data import, bank integrations, complete UAT or operational acceptance. Model inputs are not yet bound to an approved methodology registry. RLS session variables are a defense in depth, not authentication; never expose direct database access or permit untrusted clients to set tenant context. GL snapshot assumes one whole-event posting; append-only controls, aggregate posting/recovery ledger, correction and outbox delivery remain open. Production gate HOLD. No verified maturity score.
+
+Next: private repository and protected main; independent review; authenticated identity and scoped API; schema acceptance and least-privilege roles; private golden dataset reconciliation; RED lifecycle; UI; complete requirement traceability and UAT.

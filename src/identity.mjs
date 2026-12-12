@@ -1,0 +1,18 @@
+import {randomBytes,scrypt as rawScrypt,timingSafeEqual,createHash} from 'node:crypto';
+import {promisify} from 'node:util';
+const scrypt=promisify(rawScrypt);
+export async function hashPassword(password){
+ if(typeof password!=='string'||password.length<14||password.length>128)throw new Error('password length 14–128 required');
+ const salt=randomBytes(16);const key=await scrypt(password,salt,64,{N:32768,r:8,p:1,maxmem:64*1024*1024});return salt.toString('hex')+':'+key.toString('hex');
+}
+export async function verifyPassword(password,stored){
+ if(typeof password!=='string'||password.length>128||typeof stored!=='string'||!/^[0-9a-f]{32}:[0-9a-f]{128}$/.test(stored))return false;
+ const [salt,key]=stored.split(':');const actual=await scrypt(password,Buffer.from(salt,'hex'),64,{N:32768,r:8,p:1,maxmem:64*1024*1024});return timingSafeEqual(actual,Buffer.from(key,'hex'));
+}
+export const tokenHash=token=>createHash('sha256').update(token).digest('hex');
+export const newToken=()=>randomBytes(32).toString('base64url');
+export const permissions=Object.freeze({
+ MASTER_ADMIN:['read','master:create'],RISK_REPORTER:['read','event:create','observation:create'],RISK_VALIDATOR:['read','event:validate','observation:validate'],ACCOUNTING:['read','gl:create','recovery:create'],ACCOUNTING_REVIEWER:['read','recovery:approve'],AUDITOR:['read','auditlog:read','methodology:create','assessment:create','execution:read','paper:create','paper:submit','finding:create','assurance:create','regulation:create'],CAE:['read','auditlog:read','methodology:approve','assessment:approve','plan:create','change:create','execution:read','engagement:create','paper:approve','finding:approve','engagement:report','finding:close','engagement:close','assurance:approve','readiness:read','readiness:accept'],BOARD_REVIEWER:['read','plan:approve','change:approve'],AUDITEE:['finding:own','finding:remediate'],COMPLIANCE_REVIEWER:['read','regulation:verify'],QA_REVIEWER:['read','readiness:read','readiness:create'],VIEWER:['read']
+});
+export function allowed(role,action){return Object.hasOwn(permissions,role)&&permissions[role].includes(action);}
+export function cookieToken(header=''){const match=header.match(/(?:^|;\s*)irbiam_session=([A-Za-z0-9_-]{43})(?:;|$)/);return match?.[1]??null;}

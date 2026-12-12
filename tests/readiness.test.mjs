@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {evaluateReadiness,maturityWeights,controls,gates} from '../src/readiness.mjs';
+const rec=(kind,item_code,result='PASS',rating=null)=>({kind,item_code,result,rating,status:'ACCEPTED',critical:false});
+test('empty evidence cannot produce maturity or release',()=>{const r=evaluateReadiness([]);assert.equal(r.decision,'HOLD');assert.equal(r.maturity,null);assert.equal(r.productionCertified,false);});
+test('draft pass ignored',()=>assert.equal(evaluateReadiness([{...rec('CONTROL','C01'),status:'DRAFT'}]).mandatoryPass,0));
+test('mandatory fail blocks',()=>assert.equal(evaluateReadiness([rec('CONTROL','C01','FAIL')]).decision,'NO-GO'));
+test('complete maturity evidence is weighted and never certifies production',()=>{const rows=Object.keys(maturityWeights).map(c=>rec('MATURITY',c,'SCORE',5));assert.equal(evaluateReadiness(rows).maturity,100);assert.equal(evaluateReadiness(rows).decision,'HOLD');});
+test('all required evidence only produces GO candidate',()=>{const rows=[...controls.map(c=>rec('CONTROL',c)),...gates.map(c=>rec('GATE',c)),...Object.keys(maturityWeights).map(c=>rec('MATURITY',c,'SCORE',5)),...Array.from({length:600},(_,i)=>rec('UAT','UAT-'+String(i+1).padStart(3,'0')))];assert.equal(evaluateReadiness(rows).decision,'GO_CANDIDATE');assert.equal(evaluateReadiness(rows).productionCertified,false);});
