@@ -6,6 +6,7 @@ import {assess,plan,capacity} from './engine.mjs';
 import {dynamicRoute} from './dynamic.mjs';
 import {executionRoute} from './execution.mjs';
 import {intelligenceRoute} from './intelligence.mjs';
+import {governanceRoute} from './governance.mjs';
 import {allowed,cookieToken,hashPassword,newToken,tokenHash,verifyPassword} from './identity.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
@@ -82,6 +83,7 @@ export async function createApp({pool,origin,secure=true}){
  const dynamic=await dynamicRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(dynamic)return send(res,...dynamic);
  const execution=await executionRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(execution)return send(res,...execution);
  const intelligence=await intelligenceRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(intelligence)return send(res,...intelligence);
+ const governance=await governanceRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(governance)return send(res,...governance);
  if(method==='GET'&&path==='/api/audit-log'){requireAction(a,'auditlog:read');return send(res,200,await tx(a,async c=>(await c.query('SELECT * FROM irbiam.activity_log ORDER BY created_at DESC LIMIT 200')).rows));}
  throw fail(404,'not found');
  }catch(e){const status=e.status||(['23503','23505','23514','22007','22008','22003'].includes(e.code)?409:500);if(status===500)console.error('request failed',e.code||e.name);if(!res.headersSent)send(res,status,{error:status===500?'internal error':e.status?e.message:'data constraint violation'});else res.end();}});
