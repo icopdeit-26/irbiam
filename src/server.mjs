@@ -148,6 +148,7 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  const config=deploymentConfig(process.env);
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:10,connectionTimeoutMillis:5000,statement_timeout:10000}),authPool=new pg.Pool({connectionString:process.env.AUTH_DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:10000});
  try{
+ pool.on('error',()=>console.error('business database idle connection failed'));authPool.on('error',()=>console.error('authentication database idle connection failed'));
  const server=await createApp({pool,authPool,origin:config.origin,secure:true});
  if(!await checkDatabaseReadiness(pool,authPool)||!await migrationReadiness(pool,authPool,await migrationManifest()))throw Error('required database schema or migration ledger unavailable');
  server.requestTimeout=30000;server.headersTimeout=10000;server.keepAliveTimeout=5000;

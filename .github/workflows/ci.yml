@@ -111,3 +111,26 @@ jobs:
           path: browser-evidence/*.png
           if-no-files-found: error
           retention-days: 7
+      - name: Production CLI HTTPS and MFA rehearsal
+        run: npm run test:https
+        env:
+          HTTPS_TEST_CONFIRM: DISPOSABLE_SYNTHETIC_RESTORE
+          TEST_ADMIN_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_restore
+          TEST_APP_DATABASE_URL: postgresql://irbiam_ci:disposable-ci-app-only@localhost:5432/irbiam_restore
+          TEST_AUTH_DATABASE_URL: postgresql://irbiam_auth_ci:disposable-ci-auth-only@localhost:5432/irbiam_restore
+          DEMO_PASSWORD: disposable-ci-synthetic-only
+  release-evidence:
+    needs: [engine, postgres]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run release:manifest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: irbiam-release-manifest
+          path: release-evidence/manifest.json
+          if-no-files-found: error
+          retention-days: 30
