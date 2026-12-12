@@ -108,6 +108,19 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/regulations/'+reg.id+'/verify','POST',{},a)).status,403);
   assert.equal((await req('/api/regulations/'+reg.id+'/verify','POST',{},compliance)).body.verification_status,'VERIFIED');
   assert.equal((await req('/api/regulations','GET',undefined,o)).body.length,0);
+  const obligation=await create('mandatory-audits',{au_id:au.id,regulation_id:reg.id,code:'DEMO-MANDATORY',due_date:'2027-01-01',rationale:'Synthetic requirement',evidence_ref:'DEMO-MANDATORY'},a);
+  assert.equal((await req('/api/mandatory-audits/'+obligation.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/mandatory-audits/'+obligation.id+'/approve','POST',{},compliance)).body.status,'APPROVED');
+  assert.equal((await req('/api/plans','POST',{...planBody,version:4,items:[{assessment_id:assessment.id,due:true,hours:100}]},c)).status,409);
+  assert.equal((await req('/api/mandatory-audits','GET',undefined,o)).body.length,0);
+  const recent=new Date(Date.now()-3600000).toISOString();const ctl=(await req('/api/master/control','GET',undefined,a)).body[0];
+  for(let i=1;i<=3;i++){const event=await create('events',{code:'RECENT'+i,risk_id:risk.id,event_type:'NEAR_MISS',occurred_at:recent,gross_idr:'0',potential_idr:'0'},p);assert.equal((await req('/api/events/'+event.id+'/validate','POST',{},v)).status,200);
+  if(i<=2){const impact=await create('incident-impacts',{event_id:event.id,failed_control_id:ctl.id,customers:1000,disruption_minutes:0,nonfinancial:1,root_cause:'Synthetic control failure',evidence_ref:'DEMO-IMPACT'},p);assert.equal((await req('/api/incident-impacts/'+impact.id+'/validate','POST',{},p)).status,403);const val=await req('/api/incident-impacts/'+impact.id+'/validate','POST',{},v);assert.equal(val.status,200,JSON.stringify(val.body));assert.equal(val.body.severity,4);}}
+  const appetite=await create('observations',{risk_id:risk.id,kind:'APPETITE',metric_code:'APP1',period_date:'2025-01-01',actual:15,amber_limit:5,red_limit:10,direction:'HIGH_BAD',evidence_ref:'DEMO-APP'},p);assert.equal((await req('/api/observations/'+appetite.id+'/validate','POST',{},v)).status,200);
+  const signals=(await req('/api/reassessment-signals','GET',undefined,c)).body;for(const type of ['RISK_RECURRENCE','CONTROL_FAILURE','MATERIAL_EVENT','APPETITE_BREACH'])assert.ok(signals.some(s=>s.signal_type===type),type);
+  assert.equal((await req('/api/reassessment-signals/'+signals[0].id+'/acknowledge','POST',{review_note:'Review required'},a)).status,403);
+  assert.equal((await req('/api/reassessment-signals/'+signals[0].id+'/acknowledge','POST',{review_note:'Review required'},c)).body.status,'ACKNOWLEDGED');
+  assert.equal((await req('/api/reassessment-signals','GET',undefined,o)).body.length,0);
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
