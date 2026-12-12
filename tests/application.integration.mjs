@@ -25,6 +25,7 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/reconciliation','POST',{event_id:evt.id,gl_reference:'GL1',booked_idr:'99'},g)).status,409);
   assert.equal((await req('/api/events/'+evt.id+'/validate','POST',{},v)).body.status,'VALIDATED');
   assert.equal((await req('/api/events/'+evt.id+'/validate','POST',{},v)).status,409);
+  const dbc=await pool.connect();try{await dbc.query('BEGIN');await dbc.query("SELECT set_config('irbiam.entity_id',$1,true)",[e1]);await assert.rejects(dbc.query("UPDATE irbiam.risk_event SET status='DRAFT',validator_id=NULL,validated_at=NULL WHERE id=$1",[evt.id]),{code:'23514'});await dbc.query('ROLLBACK');}finally{dbc.release();}
   const gl=await create('reconciliation',{event_id:evt.id,gl_reference:'GL1',booked_idr:'99'},g);assert.equal(gl.status,'Unreconciled');
   assert.equal((await req('/api/dashboard','GET',undefined,a)).body.gl_exceptions,1);
   assert.equal((await req('/api/events','GET',undefined,o)).body.length,0);
