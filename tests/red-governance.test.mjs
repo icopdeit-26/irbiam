@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {redDictionary} from '../src/red-dictionary.mjs';import {addBusinessDays,reportSla,requiresAssessment,taskSpecs} from '../src/red-governance.mjs';
+test('53 source fields unique and numbered',()=>{assert.equal(redDictionary.length,53);assert.equal(new Set(redDictionary.map(x=>x.name)).size,53);assert.equal(redDictionary[52].number,53);assert.equal(redDictionary[25].required,'Sistem');});
+test('Friday to Monday business day, configurable holiday helper',()=>{assert.equal(addBusinessDays('2026-12-11T03:00:00Z',1).toISOString(),'2026-12-14T03:00:00.000Z');assert.equal(addBusinessDays('2026-12-11T03:00:00Z',1,['2026-12-14']).toISOString(),'2026-12-15T03:00:00.000Z');});
+test('critical 24h distinct from calendar SLA',()=>{const r=reportSla('2026-12-11T03:00:00Z','2026-12-12T04:00:00Z',4);assert.equal(r.calendarTimely,true);assert.equal(r.severityTimely,false);});
+test('WIB calendar days not elapsed hours',()=>{assert.equal(reportSla('2026-12-11T16:59:00Z','2026-12-11T17:01:00Z',1).lag,1);});
+test('compliance assessment triage is not a regulatory decision',()=>{assert.equal(requiresAssessment(1,['DATA_PRIVACY']),true);assert.equal(requiresAssessment(2,[]),true);assert.equal(requiresAssessment(1,[]),false);assert.equal(taskSpecs(4,true,'2026-12-12T00:00:00Z').length,4);});
