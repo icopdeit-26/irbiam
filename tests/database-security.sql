@@ -40,3 +40,14 @@ ROLLBACK;
 DO $$ BEGIN
  IF NOT irbiam.priority_protected('4') OR NOT irbiam.priority_protected('High') OR NOT irbiam.priority_protected('Critical') OR NOT irbiam.priority_protected(NULL) OR NOT irbiam.priority_protected('UNKNOWN') OR irbiam.priority_protected('3') OR irbiam.priority_protected('2') OR irbiam.priority_protected('1') THEN RAISE EXCEPTION 'priority classification mismatch'; END IF;
 END $$;
+
+DO $$ BEGIN
+ IF (SELECT count(*) FROM pg_policy WHERE polname IN ('special_case_read','special_case_insert','special_case_update','special_evidence_read','special_evidence_insert','special_log_read') AND NOT polpermissive)<>6 THEN RAISE EXCEPTION 'special audit restrictive policy missing'; END IF;
+END $$;
+BEGIN;
+SET LOCAL ROLE irbiam_ci;
+SELECT set_config('irbiam.entity_id','10000000-0000-4000-8000-000000000001',true),set_config('irbiam.actor_id','',true);
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM irbiam.special_case) OR EXISTS(SELECT 1 FROM irbiam.special_evidence) OR EXISTS(SELECT 1 FROM irbiam.activity_log WHERE left(action,8)='SPECIAL_') THEN RAISE EXCEPTION 'missing actor leaks special metadata'; END IF;
+END $$;
+ROLLBACK;

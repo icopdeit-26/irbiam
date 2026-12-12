@@ -46,7 +46,7 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  const dummy=await hashPassword(newToken());
  const limiter=new Map();const maxAttempts=12;
  async function authenticate(req){const t=cookieToken(req.headers.cookie);if(!t)throw fail(401,'authentication required');const r=await authPool.query("SELECT a.id,a.entity_id,a.username,a.role FROM irbiam_identity.session s JOIN irbiam_identity.account a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.active",[tokenHash(t)]);if(!r.rowCount)throw fail(401,'session expired');return r.rows[0];}
- async function tx(actor,fn){const c=await pool.connect();try{await c.query('BEGIN');await c.query("SELECT set_config('irbiam.entity_id',$1,true)",[actor.entity_id]);const out=await fn(c);await c.query('COMMIT');return out;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
+ async function tx(actor,fn){const c=await pool.connect();try{await c.query('BEGIN');await c.query("SELECT set_config('irbiam.entity_id',$1,true),set_config('irbiam.actor_id',$2,true)",[actor.entity_id,actor.id]);const out=await fn(c);await c.query('COMMIT');return out;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
  function requireAction(actor,action){if(!allowed(actor.role,action))throw fail(403,'permission denied');}
  async function log(c,a,action,object){await c.query('INSERT INTO irbiam.activity_log(entity_id,actor_id,action,object_id) VALUES($1,$2,$3,$4)',[a.entity_id,a.id,action,object]);}
  const cookie=(v,age)=>'irbiam_session='+v+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+age+(secure?'; Secure':'');
