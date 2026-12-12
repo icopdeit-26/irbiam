@@ -68,6 +68,7 @@ jobs:
       - run: psql -v ON_ERROR_STOP=1 -f db/025_event_integrity.sql
       - run: psql -v ON_ERROR_STOP=1 -f db/026_engagement_readiness.sql
       - run: psql -v ON_ERROR_STOP=1 -f db/027_identity_separation.sql
+      - run: psql -v ON_ERROR_STOP=1 -f db/028_session_governance.sql
       - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_ci LOGIN PASSWORD 'disposable-ci-app-only' IN ROLE irbiam_app NOSUPERUSER NOBYPASSRLS"
       - run: psql -v ON_ERROR_STOP=1 -c "CREATE ROLE irbiam_auth_ci LOGIN PASSWORD 'disposable-ci-auth-only' IN ROLE irbiam_auth NOSUPERUSER NOBYPASSRLS"
       - run: npm install --ignore-scripts --no-audit --no-fund

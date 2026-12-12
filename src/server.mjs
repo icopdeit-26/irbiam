@@ -63,6 +63,17 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  }
  const a=await authenticate(req);
  if(method==='POST'&&path==='/api/logout'){await authPool.query('DELETE FROM irbiam_identity.session WHERE token_hash=$1',[tokenHash(cookieToken(req.headers.cookie))]);return send(res,200,{ok:true},{'set-cookie':cookie('',0)});}
+ if(method==='GET'&&path==='/api/my-sessions'){const current=tokenHash(cookieToken(req.headers.cookie));const rows=(await authPool.query("SELECT id,created_at,expires_at,(token_hash=$2) AS current FROM irbiam_identity.session WHERE account_id=$1 AND expires_at>now() ORDER BY created_at DESC LIMIT 100",[a.id,current])).rows;return send(res,200,rows);}
+ if(method==='POST'&&(path==='/api/my-sessions/revoke-others'||/^\/api\/my-sessions\/[^/]+\/revoke$/.test(path))){
+ const current=tokenHash(cookieToken(req.headers.cookie)),all=path.endsWith('/revoke-others'),target=all?null:id(path.split('/')[3]);const db=await authPool.connect();
+ try{await db.query('BEGIN');
+ const lock=(await db.query('SELECT id FROM irbiam_identity.account WHERE id=$1 AND active FOR UPDATE',[a.id])).rows[0];if(!lock)throw fail(401,'account unavailable');
+ const valid=(await db.query('SELECT id FROM irbiam_identity.session WHERE account_id=$1 AND token_hash=$2 AND expires_at>now()',[a.id,current])).rows[0];if(!valid)throw fail(401,'session expired');
+ const result=all?await db.query('DELETE FROM irbiam_identity.session WHERE account_id=$1 AND token_hash<>$2 AND expires_at>now()',[a.id,current]):await db.query('DELETE FROM irbiam_identity.session WHERE account_id=$1 AND id=$2 AND expires_at>now()',[a.id,target]);
+ if(!all&&result.rowCount!==1)throw fail(404,'session unavailable');
+ await db.query('INSERT INTO irbiam_identity.session_audit(account_id,action,target_session_id,affected_count) VALUES($1,$2,$3,$4)',[a.id,all?'OTHER_SESSIONS_REVOKED':'SESSION_REVOKED',target,result.rowCount]);
+ await db.query('COMMIT');return send(res,200,{revoked:result.rowCount,currentRevoked:!all&&target===valid.id},!all&&target===valid.id?{'set-cookie':cookie('',0)}:{});
+ }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}}
  if(method==='GET'&&path==='/api/me')return send(res,200,{username:a.username,role:a.role,entity_id:a.entity_id});
  if(method==='GET'&&path==='/api/dashboard'){requireAction(a,'read');return send(res,200,await tx(a,async c=>(await c.query("SELECT (SELECT count(*) FROM irbiam.auditable_unit)::int AS auditable_units,(SELECT count(*) FROM irbiam.risk)::int AS risks,(SELECT count(*) FROM irbiam.risk_event)::int AS events,(SELECT count(*) FROM irbiam.risk_event WHERE status='DRAFT')::int AS pending_validation,(SELECT count(*) FROM irbiam.gl_reconciliation WHERE status='Unreconciled')::int AS gl_exceptions")).rows[0]));}
  const master=path.match(/^\/api\/master\/([a-z_]+)$/)?.[1];

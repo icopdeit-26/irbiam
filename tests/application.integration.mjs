@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import pg from 'pg';import {createApp} from '../src/server.mjs';import {hashPassword} from '../src/identity.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import pg from 'pg';import {createApp} from '../src/server.mjs';import {hashPassword,tokenHash,newToken} from '../src/identity.mjs';
 process.env.NODE_ENV='test';
 test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',async()=>{
  const admin=new pg.Pool({connectionString:process.env.TEST_ADMIN_DATABASE_URL});const pool=new pg.Pool({connectionString:process.env.TEST_APP_DATABASE_URL});const authPool=new pg.Pool({connectionString:process.env.TEST_AUTH_DATABASE_URL});const server=await createApp({pool,authPool,origin:'http://test.local',secure:false});
@@ -274,6 +274,20 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   const retested=(await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body;assert.equal(retested.decision,'HOLD');assert.equal(retested.mandatoryPass,1);assert.equal(retested.criticalFailures,0);
   assert.equal((await req('/api/readiness','POST',{...retest,kind:'UAT',item_code:'UAT-601',supersedes_id:null},qa)).status,400);
   assert.equal((await req('/api/readiness','GET',undefined,c)).body.filter(x=>x.release_ref==='DEMO-R1'&&x.item_code==='C01').length,2);
+  const own=(await admin.query("SELECT id FROM irbiam_identity.account WHERE username='auditor'")).rows[0].id;
+  const other=(await admin.query("SELECT id FROM irbiam_identity.account WHERE username='other'")).rows[0].id;
+  const extraToken=newToken(),extra=(await admin.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes') RETURNING id",[tokenHash(extraToken),own])).rows[0];
+  const otherId=(await admin.query("SELECT id FROM irbiam_identity.session WHERE account_id=$1",[other])).rows[0].id;
+  const sessions=(await req('/api/my-sessions','GET',undefined,a)).body;assert.equal(sessions.length,2);assert.equal(sessions.filter(s=>s.current).length,1);assert.ok(sessions.every(s=>!Object.hasOwn(s,'token_hash')&&!Object.hasOwn(s,'account_id')));
+  assert.equal((await req('/api/my-sessions/'+otherId+'/revoke','POST',{},a)).status,404);
+  assert.equal((await req('/api/my-sessions/'+extra.id+'/revoke','POST',{},a)).body.revoked,1);
+  assert.equal((await req('/api/me','GET',undefined,'irbiam_session='+extraToken)).status,401);
+  const anotherToken=newToken();await admin.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')",[tokenHash(anotherToken),own]);
+  assert.equal((await req('/api/my-sessions/revoke-others','POST',{},a)).body.revoked,1);
+  assert.equal((await req('/api/me','GET',undefined,'irbiam_session='+anotherToken)).status,401);
+  assert.equal((await req('/api/me','GET',undefined,a)).status,200);
+  assert.equal((await req('/api/me','GET',undefined,o)).status,200);
+  assert.equal((await admin.query('SELECT count(*)::int n FROM irbiam_identity.session_audit WHERE account_id=$1',[own])).rows[0].n,2);
   assert.equal((await req('/api/logout','POST',{},a)).status,200);
   assert.equal((await req('/api/me','GET',undefined,a)).status,401);
  }finally{await new Promise(r=>server.close(r));await pool.end();await authPool.end();await admin.end();}
