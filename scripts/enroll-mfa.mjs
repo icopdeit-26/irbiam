@@ -1,0 +1,7 @@
+// Authorized offline provisioning only. Run from a private terminal; never log the output to CI.
+import pg from 'pg';import {parseMfaKey,generateSecret,encryptSecret,base32} from '../src/mfa.mjs';
+const {BOOTSTRAP_DATABASE_URL,MFA_KEY_HEX,MFA_USERNAME,MFA_RESET_CONFIRM}=process.env;
+if(!BOOTSTRAP_DATABASE_URL||!MFA_USERNAME||MFA_RESET_CONFIRM!=='ENROLL_OR_ROTATE')throw Error('explicit provisioning confirmation required');
+if(!process.stdout.isTTY)throw Error('interactive private terminal required');
+const key=parseMfaKey(MFA_KEY_HEX),pool=new pg.Pool({connectionString:BOOTSTRAP_DATABASE_URL});const c=await pool.connect();
+try{await c.query('BEGIN');const a=(await c.query('SELECT id,username FROM irbiam_identity.account WHERE username=$1 AND active FOR UPDATE',[MFA_USERNAME.toLowerCase()])).rows[0];if(!a)throw Error('account not found');const secret=generateSecret();await c.query('UPDATE irbiam_identity.account SET mfa_secret_encrypted=$1,mfa_last_step=NULL WHERE id=$2',[encryptSecret(secret,key,a.id),a.id]);await c.query('DELETE FROM irbiam_identity.session WHERE account_id=$1',[a.id]);await c.query('COMMIT');console.log('Enter this secret in your authenticator app (time-based, 6 digits, 30 seconds): '+base32(secret));console.log('Enrollment/rotation completed; old sessions revoked. Protect this secret.');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();await pool.end();}

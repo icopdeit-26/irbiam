@@ -1,6 +1,6 @@
 {
   "name": "irbiam",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,11 +10,12 @@
     "pg": "8.16.3"
   },
   "scripts": {
-    "test": "node --test tests/engine.test.mjs tests/identity.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/identity.test.mjs tests/mfa.test.mjs",
     "demo": "node src/demo.mjs",
     "start": "node src/server.mjs",
-    "test:integration": "node --test tests/application.integration.mjs",
+    "test:integration": "node --test tests/application.integration.mjs tests/mfa.integration.mjs",
     "bootstrap:user": "node scripts/bootstrap-user.mjs",
-    "seed:demo": "node scripts/seed-demo.mjs"
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "mfa:enroll": "node scripts/enroll-mfa.mjs"
   }
 }

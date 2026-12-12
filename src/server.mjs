@@ -2,6 +2,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
+import {parseMfaKey,decryptSecret,verifyTotp} from './mfa.mjs';
 import {assess,plan,capacity} from './engine.mjs';
 import {dynamicRoute} from './dynamic.mjs';
 import {executionRoute} from './execution.mjs';
@@ -17,8 +18,10 @@ function amount(v){if(typeof v!=='string'||!/^\d{1,24}$/.test(v))throw fail(400,
 function date(v){if(typeof v!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(v)||!Number.isFinite(Date.parse(v)))throw fail(400,'invalid UTC timestamp');return v;}
 async function body(req){if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))throw fail(415,'JSON required');let size=0;const parts=[];for await(const b of req){size+=b.length;if(size>16384)throw fail(413,'payload too large');parts.push(b);}try{const obj=JSON.parse(Buffer.concat(parts));if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error();return obj;}catch{throw fail(400,'invalid JSON');}}
 function send(res,status,value,headers={}){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",...headers});res.end(typeof value==='string'?value:JSON.stringify(value));}
-export async function createApp({pool,origin,secure=true}){
+export async function createApp({pool,origin,secure=true,requireMfa=secure,mfaKeyHex=process.env.MFA_KEY_HEX}){
  if(!pool||!origin||(!secure&&process.env.NODE_ENV!=='test')||(secure&&!origin.startsWith('https://')))throw new Error('HTTPS origin required except in tests');
+ if(secure&&!requireMfa)throw new Error('MFA mandatory for HTTPS application');
+ const mfaKey=requireMfa?parseMfaKey(mfaKeyHex):null;
  const dummy=await hashPassword(newToken());
  const limiter=new Map();const maxAttempts=12;
  async function authenticate(req){const t=cookieToken(req.headers.cookie);if(!t)throw fail(401,'authentication required');const r=await pool.query("SELECT a.id,a.entity_id,a.username,a.role FROM irbiam_identity.session s JOIN irbiam_identity.account a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.active",[tokenHash(t)]);if(!r.rowCount)throw fail(401,'session expired');return r.rows[0];}
@@ -36,9 +39,11 @@ export async function createApp({pool,origin,secure=true}){
   const b=await body(req);const user=str(b.username,100).toLowerCase();if(typeof b.password!=='string'||b.password.length>128)throw fail(400,'invalid credentials');
   const key=req.socket.remoteAddress||'unknown';const now=Date.now();for(const [k,v] of limiter)if(v.until<now)limiter.delete(k);
   const state=limiter.get(key)||{n:0,until:now+60000};if(state.n>=maxAttempts)throw fail(429,'try later');if(limiter.size>=10000&&!limiter.has(key))throw fail(429,'try later');state.n++;limiter.set(key,state);
-  const r=await pool.query('SELECT id,password_hash,active FROM irbiam_identity.account WHERE username=$1',[user]);const a=r.rows[0];const valid=await verifyPassword(b.password,a?.password_hash||dummy);if(!valid||!a?.active)throw fail(401,'invalid credentials');
-  const t=newToken();const old=cookieToken(req.headers.cookie);if(old)await pool.query('DELETE FROM irbiam_identity.session WHERE token_hash=$1',[tokenHash(old)]);
-  await pool.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')",[tokenHash(t),a.id]);return send(res,200,{ok:true},{'set-cookie':cookie(t,1800)});
+  const r=await pool.query('SELECT id,password_hash,active,mfa_secret_encrypted FROM irbiam_identity.account WHERE username=$1',[user]);const a=r.rows[0];const valid=await verifyPassword(b.password,a?.password_hash||dummy);if(!valid||!a?.active)throw fail(401,'invalid credentials');
+  let step=null;if(requireMfa){if(!a.mfa_secret_encrypted)throw fail(401,'MFA enrollment required');let secret;try{secret=decryptSecret(a.mfa_secret_encrypted,mfaKey,a.id);}catch{throw fail(401,'MFA unavailable');}step=verifyTotp(secret,b.otp);if(step===null)throw fail(401,'invalid MFA code');}
+  const t=newToken(),old=cookieToken(req.headers.cookie),db=await pool.connect();
+  try{await db.query('BEGIN');if(requireMfa){const used=await db.query('UPDATE irbiam_identity.account SET mfa_last_step=$1 WHERE id=$2 AND active AND mfa_secret_encrypted=$3 AND (mfa_last_step IS NULL OR mfa_last_step<$1)',[step,a.id,a.mfa_secret_encrypted]);if(used.rowCount!==1)throw fail(401,'MFA code already used or account changed');}if(old)await db.query('DELETE FROM irbiam_identity.session WHERE token_hash=$1',[tokenHash(old)]);
+  await db.query("INSERT INTO irbiam_identity.session(token_hash,account_id,expires_at) VALUES($1,$2,now()+interval '30 minutes')",[tokenHash(t),a.id]);await db.query('COMMIT');}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}return send(res,200,{ok:true},{'set-cookie':cookie(t,1800)});
  }
  const a=await authenticate(req);
  if(method==='POST'&&path==='/api/logout'){await pool.query('DELETE FROM irbiam_identity.session WHERE token_hash=$1',[tokenHash(cookieToken(req.headers.cookie))]);return send(res,200,{ok:true},{'set-cookie':cookie('',0)});}

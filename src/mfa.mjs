@@ -1,0 +1,9 @@
+import {createHmac,createCipheriv,createDecipheriv,randomBytes,timingSafeEqual} from 'node:crypto';
+export function parseMfaKey(s){if(typeof s!=='string'||!/^[0-9a-f]{64}$/i.test(s))throw Error('MFA_KEY_HEX must contain 32 bytes');return Buffer.from(s,'hex');}
+const abc='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+export function base32(bytes){let acc=0,bits=0,out='';for(const b of bytes){acc=(acc<<8)|b;bits+=8;while(bits>=5){out+=abc[(acc>>>(bits-5))&31];bits-=5;}}if(bits)out+=abc[(acc<<(5-bits))&31];return out;}
+export function generateSecret(){return randomBytes(20);}
+export function encryptSecret(secret,key,accountId){if(!Buffer.isBuffer(secret)||secret.length!==20||!Buffer.isBuffer(key)||key.length!==32)throw Error('invalid MFA encryption input');const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from(accountId));const enc=Buffer.concat([c.update(secret),c.final()]);return [iv,c.getAuthTag(),enc].map(x=>x.toString('base64url')).join('.');}
+export function decryptSecret(value,key,accountId){const parts=value.split('.').map(x=>Buffer.from(x,'base64url'));if(parts.length!==3||parts[0].length!==12||parts[1].length!==16||parts[2].length!==20)throw Error('invalid MFA ciphertext');const d=createDecipheriv('aes-256-gcm',key,parts[0]);d.setAAD(Buffer.from(accountId));d.setAuthTag(parts[1]);return Buffer.concat([d.update(parts[2]),d.final()]);}
+export function codeForStep(secret,step){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(step));const h=createHmac('sha1',secret).update(b).digest();const o=h[h.length-1]&15;return String((h.readUInt32BE(o)&0x7fffffff)%1000000).padStart(6,'0');}
+export function verifyTotp(secret,code,now=Date.now()){if(typeof code!=='string'||!/^\d{6}$/.test(code))return null;const t=Math.floor(now/30000);for(const n of [t,t-1,t+1]){if(n>=0&&timingSafeEqual(Buffer.from(code),Buffer.from(codeForStep(secret,n))))return n;}return null;}
