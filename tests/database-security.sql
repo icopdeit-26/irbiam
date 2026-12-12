@@ -36,3 +36,7 @@ DO $$ BEGIN IF EXISTS(SELECT id FROM irbiam_identity.account) THEN RAISE EXCEPTI
 SELECT set_config('irbiam.entity_id','10000000-0000-4000-8000-000000000001',true);
 DO $$ BEGIN IF EXISTS(SELECT id FROM irbiam_identity.account WHERE entity_id<>'10000000-0000-4000-8000-000000000001') OR NOT EXISTS(SELECT id FROM irbiam_identity.account) THEN RAISE EXCEPTION 'account metadata tenant scope failed'; END IF; END $$;
 ROLLBACK;
+
+DO $$ BEGIN
+ IF NOT irbiam.priority_protected('4') OR NOT irbiam.priority_protected('High') OR NOT irbiam.priority_protected('Critical') OR NOT irbiam.priority_protected(NULL) OR NOT irbiam.priority_protected('UNKNOWN') OR irbiam.priority_protected('3') OR irbiam.priority_protected('2') OR irbiam.priority_protected('1') THEN RAISE EXCEPTION 'priority classification mismatch'; END IF;
+END $$;
