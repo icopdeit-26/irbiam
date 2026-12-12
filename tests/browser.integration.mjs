@@ -58,6 +58,27 @@ try{
  await fill('#form [name=id]',openFinding.id);await fill('#form [name=remediation_ref]','BROWSER-CI-SYNTHETIC-REMEDIATION');await click('#form form button');await wait(()=>document.querySelector('#message').textContent==='Transaksi tersimpan','remediation submitted');assert.equal((await admin.query('SELECT status FROM irbiam.finding WHERE id=$1',[openFinding.id])).rows[0].status,'SUBMITTED');console.log('BR-09 PASS auditee remediation');
  await logout();await login('cae');await page('findings');await wait(id=>[...document.querySelectorAll('#form select[name=id]')].some(s=>[...s.options].some(o=>o.value===id)),'CAE closure form',openFinding.id);
  await run(id=>{const s=[...document.querySelectorAll('#form select[name=id]')].find(s=>[...s.options].some(o=>o.value===id));s.value=id;s.closest('form').querySelector('button').click();},openFinding.id);await wait(()=>document.querySelector('#message').textContent==='Transaksi tersimpan','finding closed');assert.equal((await admin.query('SELECT status FROM irbiam.finding WHERE id=$1',[openFinding.id])).rows[0].status,'CLOSED');console.log('BR-10 PASS CAE independent finding closure');
+ await logout();await login('qa_reviewer');await page('readiness');
+ await wait(()=>document.querySelector('#form select[name=group]')?.options.length===63,'release group selector');
+ await fill('#form [name=release_ref]','SYNTHETIC-BROWSER-UAT');await fill('#form [name=group]','M60');await click('#form form button');
+ await wait(()=>document.querySelector('#result').textContent.includes('UAT-600')&&!!document.querySelector('#form select[name=item_code]'),'last UAT group');
+ await run(()=>[...document.querySelectorAll('#form > button')].find(b=>b.textContent==='View 60-module UAT progress').click());
+ await wait(()=>document.querySelector('#result').textContent.includes('60 record dimuat'),'all module progress rendered');
+ await shot('03-uat-progress');console.log('BR-11 PASS release workspace and all 60 module progress');
+ await click('#form form button');await wait(()=>document.querySelector('#result').textContent.includes('UAT-600')&&!!document.querySelector('#form select[name=item_code]'),'group restored');
+ await fill('#form [name=item_code]','UAT-600');await fill('#form [name=result]','FAIL');await fill('#form [name=rating]','1');await fill('#form [name=evidence_ref]','SYNTHETIC-BROWSER-EVIDENCE');await fill('#form [name=notes]','Fictional failed scenario for workflow rehearsal only');
+ await run(()=>document.querySelector('#form select[name=item_code]').closest('form').querySelector('button').click());
+ await wait(()=>document.querySelector('#result').textContent.includes('SYNTHETIC-BROWSER-EVIDENCE')&&document.querySelector('#message').textContent==='Transaksi tersimpan','draft evidence persisted');
+ const draft=(await admin.query("SELECT id,status FROM irbiam.readiness_evidence WHERE release_ref='SYNTHETIC-BROWSER-UAT' AND item_code='UAT-600'")).rows[0];assert.equal(draft.status,'DRAFT');
+ await logout();await login('cae');await page('readiness');await wait(()=>document.querySelector('#form select[name=group]')?.options.length===63,'CAE release selector');
+ await fill('#form [name=release_ref]','SYNTHETIC-BROWSER-UAT');await fill('#form [name=group]','M60');await click('#form form button');
+ await wait(id=>[...(document.querySelector('#form select[name=id]')?.options||[])].some(o=>o.value===id),'independent evidence review',draft.id);
+ await fill('#form [name=id]',draft.id);await run(()=>document.querySelector('#form select[name=id]').closest('form').querySelector('button').click());
+ await wait(()=>document.querySelector('#result').textContent.includes('ACCEPTED')&&document.querySelector('#message').textContent==='Transaksi tersimpan','accepted failed evidence');
+ const accepted=(await admin.query('SELECT status,result,maker_id,checker_id FROM irbiam.readiness_evidence WHERE id=$1',[draft.id])).rows[0];assert.equal(accepted.status,'ACCEPTED');assert.equal(accepted.result,'FAIL');assert.notEqual(accepted.maker_id,accepted.checker_id);
+ await run(()=>[...document.querySelectorAll('#form > button')].find(b=>b.textContent==='View release gate summary').click());
+ await wait(()=>document.querySelector('#result').textContent.includes('HOLD'),'failed noncritical evidence blocks release');
+ console.log('BR-12 PASS QA evidence, independent review and HOLD decision');
  await logout();assert.equal(await run(async()=> (await fetch('/api/me')).status),401);assert.deepEqual(exceptions,[]);console.log('BR-08 PASS logout, no uncaught browser exceptions');
 }finally{
  for(const p of pending.values()){clearTimeout(p.t);p.reject(Error('browser closed'));}pending.clear();if(ws)ws.close();if(chrome){chrome.kill('SIGTERM');await Promise.race([new Promise(r=>chrome.once('exit',r)),sleep(2000)]);if(chrome.exitCode===null)chrome.kill('SIGKILL');}
