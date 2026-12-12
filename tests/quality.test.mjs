@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {qualitySummary} from '../src/quality.mjs';
+test('quality summary separates drafts, nonapplicable and gaps without certification',()=>{const x=qualitySummary([{status:'DRAFT'},{status:'APPROVED',applicability:'NOT_APPLICABLE',conclusion:'NOT_APPLICABLE'},{status:'APPROVED',applicability:'APPLICABLE',conclusion:'PARTIAL'},{status:'APPROVED',applicability:'APPLICABLE',conclusion:'CONFORMS'}]);assert.deepEqual(x,{registered:4,approved:3,draft:1,notApplicable:1,conforms:1,gaps:1,certified:false});});
+test('empty register never certifies',()=>assert.equal(qualitySummary([]).certified,false));
