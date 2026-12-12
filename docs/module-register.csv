@@ -46,7 +46,7 @@ module_id,module,status,implementation_reference,scope_limit
 "M45","Audit Engagement Planning","PARTIAL","src/execution.mjs","assignment"
 "M46","Audit Program","PARTIAL","src/execution.mjs","paper procedures only"
 "M47","Electronic Working Paper","PARTIAL","src/execution.mjs","reference and approval"
-"M48","Sampling","NOT_STARTED","",""
+"M48","Sampling","PARTIAL","src/sampling.mjs","random and systematic reference sample, approval and integrity replay"
 "M49","Fieldwork","PARTIAL","src/execution.mjs","paper procedures only"
 "M50","Finding Development","PARTIAL","src/execution.mjs","structured finding"
 "M51","Audit Reporting","PARTIAL","src/execution.mjs","report reference only"

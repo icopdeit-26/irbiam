@@ -75,6 +75,11 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   const lead=actors.find(x=>x.role==='AUDITOR'),owner=actors.find(x=>x.role==='AUDITEE');
   const engagement=await create('engagements',{plan_id:successor.id,au_id:au.id,code:'ENG1',objective:'Synthetic audit',scope:'Synthetic controls',lead_id:lead.id,auditee_id:owner.id},c);
   assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'REPORT'},c)).status,409);
+  const sampleBody={engagement_id:engagement.id,code:'DEMO-SAMPLE',population:['TX01','TX02','TX03','TX04','TX05'],sample_size:3,method:'RANDOM',rationale:'Synthetic selection',evidence_ref:'DEMO-POP'};
+  assert.equal((await req('/api/samples','POST',{...sampleBody,population:['A','A']},a)).status,400);
+  const sample=await create('samples',sampleBody,a);assert.equal(sample.selected.length,3);assert.equal(new Set(sample.selected).size,3);
+  assert.equal((await req('/api/samples/'+sample.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/samples','GET',undefined,o)).status,403);
   const paper=await create('papers',{engagement_id:engagement.id,code:'WP1',procedure_text:'Synthetic test',evidence_ref:'DEMO-EVIDENCE',conclusion:'Exception'},a);
   assert.equal((await req('/api/papers/'+paper.id+'/approve','POST',{},c)).status,409);
   assert.equal((await req('/api/papers/'+paper.id+'/submit','POST',{},a)).body.status,'SUBMITTED');
@@ -83,6 +88,8 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   const finding=await create('findings',{engagement_id:engagement.id,paper_id:paper.id,code:'F1',condition_text:'Synthetic condition',criteria:'Test criteria',cause:'Test cause',consequence:'Test impact',corrective_action:'Test action',rating:'HIGH',due_date:'2027-12-01'},a);
   assert.equal((await req('/api/findings','GET',undefined,auditee)).body.length,0);
   assert.equal((await req('/api/findings/'+finding.id+'/approve','POST',{},c)).body.status,'OPEN');
+  assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'DEMO-REPORT'},c)).status,409);
+  assert.equal((await req('/api/samples/'+sample.id+'/approve','POST',{},c)).body.status,'APPROVED');
   assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'DEMO-REPORT'},c)).body.status,'REPORTED');
   assert.equal((await req('/api/engagements/'+engagement.id+'/close','POST',{},c)).status,409);
   assert.equal((await req('/api/findings/'+finding.id+'/remediate','POST',{remediation_ref:'DEMO-FIX'},auditee)).body.status,'SUBMITTED');
