@@ -75,6 +75,16 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   const lead=actors.find(x=>x.role==='AUDITOR'),owner=actors.find(x=>x.role==='AUDITEE');
   const engagement=await create('engagements',{plan_id:successor.id,au_id:au.id,code:'ENG1',objective:'Synthetic audit',scope:'Synthetic controls',lead_id:lead.id,auditee_id:owner.id},c);
   assert.equal((await req('/api/engagements/'+engagement.id+'/report','POST',{report_ref:'REPORT'},c)).status,409);
+  const timeBody={engagement_id:engagement.id,work_date:'2025-01-01',minutes:120,activity:'PLANNING',description:'Synthetic work',evidence_ref:'DEMO-TIME'};
+  const ts=await create('timesheets',timeBody,a);
+  assert.equal((await req('/api/timesheets','POST',{...timeBody,activity:'FIELDWORK',minutes:1400},a)).status,409);
+  assert.equal((await req('/api/timesheets/'+ts.id+'/approve','POST',{},a)).status,403);
+  assert.equal((await req('/api/timesheets/'+ts.id+'/approve','POST',{},c)).status,409);
+  assert.equal((await req('/api/timesheets/'+ts.id+'/submit','POST',{},a)).body.status,'SUBMITTED');
+  const pending=(await req('/api/audit-performance','GET',undefined,c)).body.find(r=>r.id===engagement.id);assert.equal(pending.approved_minutes,0);assert.equal(pending.pending_minutes,120);
+  assert.equal((await req('/api/timesheets/'+ts.id+'/approve','POST',{},c)).body.status,'APPROVED');
+  const performance=(await req('/api/audit-performance','GET',undefined,c)).body.find(r=>r.id===engagement.id);assert.equal(performance.approved_minutes,120);assert.equal(performance.pending_minutes,0);assert.equal(performance.varianceMinutes,-5880);
+  assert.equal((await req('/api/timesheets','GET',undefined,o)).status,403);
   const sampleBody={engagement_id:engagement.id,code:'DEMO-SAMPLE',population:['TX01','TX02','TX03','TX04','TX05'],sample_size:3,method:'RANDOM',rationale:'Synthetic selection',evidence_ref:'DEMO-POP'};
   assert.equal((await req('/api/samples','POST',{...sampleBody,population:['A','A']},a)).status,400);
   const sample=await create('samples',sampleBody,a);assert.equal(sample.selected.length,3);assert.equal(new Set(sample.selected).size,3);

@@ -56,6 +56,6 @@ module_id,module,status,implementation_reference,scope_limit
 "M55","Regulatory Change Intelligence","NOT_STARTED","",""
 "M56","AI-Assisted Audit","NOT_STARTED","",""
 "M57","QAIP","PARTIAL","src/quality.mjs","approved gap action and independent closure"
-"M58","Auditor Performance & Timesheet","NOT_STARTED","",""
+"M58","Auditor Performance & Timesheet","PARTIAL","src/timesheet.mjs","assigned auditor time and approved plan variance"
 "M59","Identity & Access","PARTIAL","src/identity.mjs;src/mfa.mjs","pilot roles and MFA"
 "M60","System Administration & Integration","PARTIAL","scripts/seed-demo.mjs","provisioning only"

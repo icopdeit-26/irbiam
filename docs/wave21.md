@@ -1,0 +1,2 @@
+# Timesheet pilot
+Assigned lead logs synthetic work minutes by engagement, date, activity, evidence. Daily 24-hour physical maximum is not a working-hours policy. Separate submit/CAE approval; actual hours and variance count approved minutes only, pending shown separately. No automatic performance rating, team member time, attendance integration, cost actuals, correction/reversal, leave/calendar policy or statutory overtime claims. No production data. Concurrent tests, browser tests and full functional acceptance still pending.
