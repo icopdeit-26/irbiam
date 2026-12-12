@@ -17,8 +17,16 @@ export function evaluateReadiness(rows){
  const go=mandatoryPass===20&&gatePass===gates.length&&uatPass===600&&failed.length===0&&pending===0&&maturity!==null&&maturity>=90;
  return {decision:critical>0?'NO-GO':go?'GO_CANDIDATE':'HOLD',mandatoryPass,mandatoryTotal:20,gatePass,gateTotal:gates.length,uatPass,uatTarget:600,criticalFailures:critical,maturity,pendingEvidence:pending,acceptedEvidence:accepted.length,productionCertified:false};
 }
+// A read-only backlog view. Never promotes evidence to accepted.
+export function moduleProgress(rows){
+ const byCode=new Map();
+ for(const row of rows){if(row.kind!=='UAT'||!uatSet.has(row.item_code))continue;const old=byCode.get(row.item_code);if(!old||(row.revision??1)>(old.revision??1))byCode.set(row.item_code,row);}
+ return modules.map(m=>{const counts={not_run:0,draft:0,pass:0,fail:0,accepted_not_run:0};for(const item of groupItems(m.id)){const row=byCode.get(item.item_code);if(!row)counts.not_run++;else if(row.status!=='ACCEPTED')counts.draft++;else if(row.result==='PASS')counts.pass++;else if(row.result==='FAIL')counts.fail++;else counts.accepted_not_run++;}return {module_id:m.id,module:m.name,...counts,total:10,complete:counts.pass===10};});
+}
 export async function readinessRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log}){
  const groupMatch=path.match(/^\/api\/release-evidence\/([^/]+)\/(M(?:0[1-9]|[1-5][0-9]|60)|CONTROL|GATE|MATURITY)$/);
+ const progressMatch=path.match(/^\/api\/uat-progress\/([^/]+)$/);
+ if(method==='GET'&&progressMatch){requireAction(a,'readiness:read');const release=str(decodeURIComponent(progressMatch[1]),80);return [200,await tx(a,async c=>{const rows=(await c.query("SELECT kind,item_code,revision,status,result FROM irbiam.readiness_evidence WHERE release_ref=$1 AND kind='UAT'",[release])).rows;const groups=moduleProgress(rows);return {release_ref:release,groups,complete_modules:groups.filter(x=>x.complete).length,total_modules:60,total_cases:600};})];}
  if(method==='GET'&&path==='/api/uat-modules'){requireAction(a,'readiness:read');return [200,modules];}
  if(method==='GET'&&groupMatch){requireAction(a,'readiness:read');const release=str(decodeURIComponent(groupMatch[1]),80),group=groupMatch[2],kind=group.startsWith('M')&&group!=='MATURITY'?'UAT':group;
  const items=kind==='UAT'?groupItems(group):(kind==='CONTROL'?controls:kind==='GATE'?gates:Object.keys(maturityWeights)).map(item_code=>({item_code,design_status:'BANK_POLICY_REVIEW_REQUIRED'}));
