@@ -224,6 +224,14 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/special-cases/'+sc.id+'/submit','POST',{conclusion_ref:'DEMO-CONCLUSION'},a)).body.status,'SUBMITTED');
   assert.equal((await req('/api/special-cases/'+sc.id+'/close','POST',{},board)).body.status,'CLOSED');
   assert.equal((await req('/api/special-evidence','GET',undefined,o)).status,403);
+  const scan=await create('monitoring-runs',{request_key:'DEMO-SCAN-1'},a);assert.ok(scan.exception_count>0);
+  const again=await create('monitoring-runs',{request_key:'DEMO-SCAN-1'},a);assert.equal(again.id,scan.id);
+  const exceptions=(await req('/api/monitoring-exceptions','GET',undefined,c)).body.filter(r=>r.run_id===scan.id);assert.equal(exceptions.length,scan.exception_count);
+  assert.ok(exceptions.some(r=>r.rule_code==='GL_DIFFERENCE'));assert.ok(exceptions.some(r=>r.rule_code==='OPEN_REASSESSMENT'));
+  assert.equal((await req('/api/monitoring-exceptions/'+exceptions[0].id+'/review','POST',{review_note:'Synthetic review'},a)).status,403);
+  assert.equal((await req('/api/monitoring-exceptions/'+exceptions[0].id+'/review','POST',{review_note:'Synthetic review'},c)).body.status,'REVIEWED');
+  assert.equal((await req('/api/monitoring-runs','GET',undefined,o)).status,403);
+  const analytics=(await req('/api/loss-analytics','GET',undefined,a)).body;assert.ok(analytics.length>0);for(const row of analytics)assert.equal(BigInt(row.gross_idr)-BigInt(row.recovery_idr),BigInt(row.net_idr));
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
