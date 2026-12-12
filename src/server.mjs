@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {deploymentConfig,checkDatabaseReadiness} from './deployment.mjs';
+import {migrationManifest,migrationReadiness} from './migration-ledger.mjs';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
@@ -38,6 +39,7 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  if(secure&&!requireMfa)throw new Error('MFA mandatory for HTTPS application');
  const validateRole=async(p,role,other)=>{const r=(await p.query('SELECT pg_has_role(current_user,$1,\'MEMBER\') AS allowed,pg_has_role(current_user,$2,\'MEMBER\') AS other,rolsuper,rolbypassrls,rolcreaterole,rolcreatedb FROM pg_roles WHERE rolname=current_user',[role,other])).rows[0];if(!r?.allowed||r.other||r.rolsuper||r.rolbypassrls||r.rolcreaterole||r.rolcreatedb)throw Error('database role separation required');};
  await validateRole(pool,'irbiam_app','irbiam_auth');await validateRole(authPool,'irbiam_auth','irbiam_app');
+ const manifest=await migrationManifest();
  const mfaKey=requireMfa?parseMfaKey(mfaKeyHex):null;
  const dummy=await hashPassword(newToken());
  const limiter=new Map();const maxAttempts=12;
@@ -50,7 +52,7 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  const path=new URL(req.url,'http://localhost').pathname,method=req.method;
  if(method==='GET'&&['/','/app.js','/style.css'].includes(path)){const f=path==='/'?'index.html':path.slice(1);const content=await readFile(new URL('../public/'+f,import.meta.url),'utf8');return send(res,200,content,{'content-type':f.endsWith('.html')?'text/html; charset=utf-8':f.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'});}
  if(method==='GET'&&path==='/health')return send(res,200,{status:'alive'});
- if(method==='GET'&&path==='/ready'){let ready=false;try{ready=await checkDatabaseReadiness(pool,authPool);}catch{}return send(res,ready?200:503,{status:ready?'ready':'unavailable'});}
+ if(method==='GET'&&path==='/ready'){let ready=false;try{ready=await checkDatabaseReadiness(pool,authPool)&&await migrationReadiness(pool,authPool,manifest);}catch{}return send(res,ready?200:503,{status:ready?'ready':'unavailable'});}
  if(!path.startsWith('/api/'))throw fail(404,'not found');
  if(method!=='GET'&&req.headers.origin!==origin)throw fail(403,'origin rejected');
  if(method==='POST'&&path==='/api/login'){
@@ -143,7 +145,7 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,max:10,connectionTimeoutMillis:5000,statement_timeout:10000}),authPool=new pg.Pool({connectionString:process.env.AUTH_DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:10000});
  try{
  const server=await createApp({pool,authPool,origin:config.origin,secure:true});
- if(!await checkDatabaseReadiness(pool,authPool))throw Error('required database schema unavailable');
+ if(!await checkDatabaseReadiness(pool,authPool)||!await migrationReadiness(pool,authPool,await migrationManifest()))throw Error('required database schema or migration ledger unavailable');
  server.requestTimeout=30000;server.headersTimeout=10000;server.keepAliveTimeout=5000;
  let stopping=false;const stop=()=>{if(stopping)return;stopping=true;const deadline=setTimeout(()=>process.exit(1),15000);deadline.unref();server.close(async()=>{try{await Promise.all([pool.end(),authPool.end()]);clearTimeout(deadline);process.exitCode=0;}catch{process.exitCode=1;}});};process.once('SIGTERM',stop);process.once('SIGINT',stop);
  server.on('error',()=>{console.error('server startup/listener failed');process.exit(1);});

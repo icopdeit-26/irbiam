@@ -1,6 +1,6 @@
 {
   "name": "irbiam",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,12 +10,14 @@
     "pg": "8.16.3"
   },
   "scripts": {
-    "test": "node --test tests/engine.test.mjs tests/identity.test.mjs tests/mfa.test.mjs tests/readiness.test.mjs tests/scoring-evidence.test.mjs tests/profile.test.mjs tests/red-governance.test.mjs tests/forward-risk.test.mjs tests/resources.test.mjs tests/sampling.test.mjs tests/quality.test.mjs tests/timesheet.test.mjs tests/monitoring.test.mjs tests/deployment.test.mjs",
+    "test": "node --test tests/engine.test.mjs tests/identity.test.mjs tests/mfa.test.mjs tests/readiness.test.mjs tests/scoring-evidence.test.mjs tests/profile.test.mjs tests/red-governance.test.mjs tests/forward-risk.test.mjs tests/resources.test.mjs tests/sampling.test.mjs tests/quality.test.mjs tests/timesheet.test.mjs tests/monitoring.test.mjs tests/deployment.test.mjs tests/migration-ledger.test.mjs",
     "demo": "node src/demo.mjs",
     "start": "node src/server.mjs",
     "test:integration": "node --test tests/application.integration.mjs tests/mfa.integration.mjs",
     "bootstrap:user": "node scripts/bootstrap-user.mjs",
     "seed:demo": "node scripts/seed-demo.mjs",
-    "mfa:enroll": "node scripts/enroll-mfa.mjs"
+    "mfa:enroll": "node scripts/enroll-mfa.mjs",
+    "db:migrate": "node scripts/migrate.mjs apply",
+    "db:verify": "node scripts/migrate.mjs verify"
   }
 }
