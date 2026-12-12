@@ -1,6 +1,6 @@
 {
   "name": "irbiam",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -19,6 +19,7 @@
     "mfa:enroll": "node scripts/enroll-mfa.mjs",
     "db:migrate": "node scripts/migrate.mjs apply",
     "db:verify": "node scripts/migrate.mjs verify",
-    "test:executive": "node --test tests/executive.integration.mjs"
+    "test:executive": "node --test tests/executive.integration.mjs",
+    "test:browser": "node tests/browser.integration.mjs"
   }
 }

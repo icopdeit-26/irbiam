@@ -84,3 +84,23 @@ jobs:
           PGDATABASE=irbiam_restore psql -v ON_ERROR_STOP=1 -f tests/database-security.sql
           MIGRATION_DATABASE_URL=postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_restore npm run db:verify
           rm -f /tmp/irbiam-ci.dump
+      - name: Actual Chromium browser regression on restored fixture
+        env:
+          BROWSER_TEST_CONFIRM: DISPOSABLE_SYNTHETIC_RESTORE
+          TEST_ADMIN_DATABASE_URL: postgresql://postgres:disposable-ci-only@localhost:5432/irbiam_restore
+          TEST_APP_DATABASE_URL: postgresql://irbiam_ci:disposable-ci-app-only@localhost:5432/irbiam_restore
+          TEST_AUTH_DATABASE_URL: postgresql://irbiam_auth_ci:disposable-ci-auth-only@localhost:5432/irbiam_restore
+          DEMO_PASSWORD: disposable-ci-synthetic-only
+        run: |
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$CHROME_BIN"
+          "$CHROME_BIN" --version
+          npm run test:browser
+      - name: Synthetic browser screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: irbiam-browser-evidence
+          path: browser-evidence/*.png
+          if-no-files-found: error
+          retention-days: 7
