@@ -1,0 +1,2 @@
+# Taxonomy and audit risk heatmap candidate
+Hierarchical categories with independent approval, immutable parent and one approved primary classification per risk. No default regulatory taxonomy asserted. Current audit assessment matrix uses pilot inherent bands and stored residual category, excludes unknown from rated cells, counts unassessed AU separately. Not bank-wide regulatory risk profile, RBBR, likelihood-impact matrix or historical movement yet. Taxonomy retirement/reclassification and bank-type presets require further governance. Synthetic pilot.

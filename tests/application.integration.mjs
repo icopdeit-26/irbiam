@@ -132,6 +132,17 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   const derived=await create('assessments',{...assessmentBody,mode:'EVIDENCE',plan_year:year,completeness_attestation:'Synthetic source completeness confirmed'},a);assert.equal(derived.inputs.control[2],4);assert.equal(derived.inputs.control[4],4);assert.equal(derived.inputs.material,true);assert.equal(derived.results.category,4);assert.equal(derived.inputs.evidenceSnapshot.mappingVersion,'PILOT-EVIDENCE-1');
   assert.equal((await req('/api/assessments/'+derived.id+'/approve','POST',{},c)).status,200);
   assert.equal((await req(evPath,'GET',undefined,o)).status,403);
+  const taxonomy=await create('taxonomy',{code:'DEMO-OP',name:'Synthetic operational risk'},p);
+  assert.equal((await req('/api/taxonomy/'+taxonomy.id+'/approve','POST',{},p)).status,403);
+  assert.equal((await req('/api/taxonomy/'+taxonomy.id+'/approve','POST',{},v)).body.status,'APPROVED');
+  const child=await create('taxonomy',{code:'DEMO-OP-1',name:'Synthetic control risk',parent_id:taxonomy.id},p);
+  assert.equal((await req('/api/taxonomy/'+child.id+'/approve','POST',{},v)).status,200);
+  const mapping=await create('taxonomy-assignments',{risk_id:risk.id,taxonomy_id:child.id,evidence_ref:'DEMO-TAX'},p);
+  assert.equal((await req('/api/taxonomy-assignments/'+mapping.id+'/approve','POST',{},v)).status,200);
+  const duplicate=await create('taxonomy-assignments',{risk_id:risk.id,taxonomy_id:taxonomy.id,evidence_ref:'DEMO-DUP'},p);
+  assert.equal((await req('/api/taxonomy-assignments/'+duplicate.id+'/approve','POST',{},v)).status,409);
+  const heat=(await req('/api/audit-risk-heatmap','GET',undefined,a)).body;assert.equal(heat.total,1);assert.equal(heat.assessed,1);assert.equal(heat.matrix.flat().reduce((s,n)=>s+n,0),1);
+  assert.equal((await req('/api/audit-risk-heatmap','GET',undefined,o)).body.total,0);
   const evidence=await create('readiness',{release_ref:'DEMO-R1',kind:'CONTROL',item_code:'C01',result:'FAIL',critical:true,evidence_ref:'DEMO-FAIL',notes:'Synthetic failed control'},qa);
   assert.equal((await req('/api/readiness-summary/DEMO-R1','GET',undefined,c)).body.decision,'HOLD');
   assert.equal((await req('/api/readiness/'+evidence.id+'/accept','POST',{},qa)).status,403);
