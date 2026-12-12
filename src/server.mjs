@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import pg from 'pg';
 import {parseMfaKey,decryptSecret,verifyTotp} from './mfa.mjs';
 import {assess,plan,capacity} from './engine.mjs';
+import {authorizedPages,landingPage} from './navigation.mjs';
 import {executiveRoute} from './executive.mjs';
 import {dynamicRoute} from './dynamic.mjs';
 import {executionRoute} from './execution.mjs';
@@ -79,7 +80,7 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  await db.query('INSERT INTO irbiam_identity.session_audit(account_id,action,target_session_id,affected_count) VALUES($1,$2,$3,$4)',[a.id,all?'OTHER_SESSIONS_REVOKED':'SESSION_REVOKED',target,result.rowCount]);
  await db.query('COMMIT');return send(res,200,{revoked:result.rowCount,currentRevoked:!all&&target===valid.id},!all&&target===valid.id?{'set-cookie':cookie('',0)}:{});
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}}
- if(method==='GET'&&path==='/api/me')return send(res,200,{username:a.username,role:a.role,entity_id:a.entity_id});
+ if(method==='GET'&&path==='/api/me')return send(res,200,{username:a.username,role:a.role,entity_id:a.entity_id,pages:authorizedPages(a.role),landing_page:landingPage(a.role)});
  if(method==='GET'&&path==='/api/dashboard'){requireAction(a,'read');return send(res,200,await tx(a,async c=>(await c.query("SELECT (SELECT count(*) FROM irbiam.auditable_unit)::int AS auditable_units,(SELECT count(*) FROM irbiam.risk)::int AS risks,(SELECT count(*) FROM irbiam.risk_event)::int AS events,(SELECT count(*) FROM irbiam.risk_event WHERE status='DRAFT')::int AS pending_validation,(SELECT count(*) FROM irbiam.gl_reconciliation WHERE status='Unreconciled')::int AS gl_exceptions")).rows[0]));}
  const master=path.match(/^\/api\/master\/([a-z_]+)$/)?.[1];
  if(master&&Object.hasOwn(masters,master)){
@@ -138,7 +139,8 @@ export async function createApp({pool,authPool,origin,secure=true,requireMfa=sec
  const special=await specialAuditRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(special)return send(res,...special);
  const monitoring=await monitoringRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(monitoring)return send(res,...monitoring);
  const changeIntelligence=await changeIntelligenceRoute({method,path,a,tx,body,req,id,str,fail,requireAction,log});if(changeIntelligence)return send(res,...changeIntelligence);
- if(method==='GET'&&path==='/api/audit-log'){requireAction(a,'auditlog:read');return send(res,200,await tx(a,async c=>(await c.query('SELECT * FROM irbiam.activity_log ORDER BY created_at DESC LIMIT 200')).rows));}
+ if(method==='GET'&&path==='/api/special-audit-log'){requireAction(a,'special:read');return send(res,200,await tx(a,async c=>(await c.query("SELECT l.* FROM irbiam.activity_log l WHERE left(l.action,8)='SPECIAL_' AND EXISTS (SELECT 1 FROM irbiam.special_case s WHERE s.entity_id=l.entity_id AND (s.id=l.object_id OR EXISTS(SELECT 1 FROM irbiam.special_evidence e WHERE e.entity_id=s.entity_id AND e.case_id=s.id AND e.id=l.object_id)) AND ($1::boolean OR (s.lead_id=$2 AND s.status<>'DRAFT'))) ORDER BY l.created_at DESC,l.id LIMIT 200",[a.role!=='AUDITOR',a.id])).rows));}
+ if(method==='GET'&&path==='/api/audit-log'){requireAction(a,'auditlog:read');return send(res,200,await tx(a,async c=>(await c.query("SELECT * FROM irbiam.activity_log WHERE left(action,8)<>'SPECIAL_' ORDER BY created_at DESC,id LIMIT 200")).rows));}
  throw fail(404,'not found');
  }catch(e){const status=e.status||(['23503','23505','23514','22007','22008','22003'].includes(e.code)?409:500);if(status===500)console.error('request failed',e.code||e.name);if(!res.headersSent)send(res,status,{error:status===500?'internal error':e.status?e.message:'data constraint violation'});else res.end();}});
 }

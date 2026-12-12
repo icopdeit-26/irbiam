@@ -257,6 +257,9 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/gias-reviews','GET',undefined,o)).status,403);
   const sc=await create('special-cases',{code:'DEMO-SPECIAL',au_id:au.id,title:'Synthetic case',scope:'Synthetic scope',authorization_ref:'DEMO-AUTH',lead_id:auditor.id},c);
   assert.equal((await req('/api/special-cases','GET',undefined,a)).body.length,0);
+  assert.equal((await req('/api/special-audit-log','GET',undefined,a)).body.length,0);
+  assert.equal((await req('/api/special-audit-log','GET',undefined,p)).status,403);
+  assert.deepEqual((await req('/api/me','GET',undefined,auditee)).body.pages.sort(),['findings','my-sessions']);
   assert.equal((await req('/api/special-cases','GET',undefined,p)).status,403);
   assert.equal((await req('/api/special-cases/'+sc.id+'/authorize','POST',{},c)).status,403);
   assert.equal((await req('/api/special-cases/'+sc.id+'/authorize','POST',{},board)).body.status,'AUTHORIZED');
@@ -265,6 +268,10 @@ test('actual PostgreSQL HTTP workflow, negative RBAC and tenant separation',asyn
   assert.equal((await req('/api/special-cases/'+sc.id+'/submit','POST',{conclusion_ref:'DEMO-CONCLUSION'},a)).body.status,'SUBMITTED');
   assert.equal((await req('/api/special-cases/'+sc.id+'/close','POST',{},board)).body.status,'CLOSED');
   assert.equal((await req('/api/special-evidence','GET',undefined,o)).status,403);
+  assert.equal((await req('/api/special-audit-log','GET',undefined,a)).body.length,5);
+  assert.equal((await req('/api/special-audit-log','GET',undefined,board)).body.length,5);
+  assert.equal((await req('/api/special-audit-log','GET',undefined,o)).status,403);
+  assert.ok((await req('/api/audit-log','GET',undefined,c)).body.every(row=>!row.action.startsWith('SPECIAL_')));
   const scan=await create('monitoring-runs',{request_key:'DEMO-SCAN-1'},a);assert.ok(scan.exception_count>0);
   const again=await create('monitoring-runs',{request_key:'DEMO-SCAN-1'},a);assert.equal(again.id,scan.id);
   const exceptions=(await req('/api/monitoring-exceptions','GET',undefined,c)).body.filter(r=>r.run_id===scan.id);assert.equal(exceptions.length,scan.exception_count);
