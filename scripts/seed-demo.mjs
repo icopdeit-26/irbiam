@@ -1,5 +1,6 @@
 import pg from 'pg';import {hashPassword,permissions} from '../src/identity.mjs';
 import {createHash} from 'node:crypto';
+import {seedAuditLifecycle} from './seed-audit-lifecycle.mjs';
 if(process.env.DEMO_SEED_CONFIRM!=='SYNTHETIC_ONLY'||!process.env.DEMO_DATABASE_URL||!process.env.DEMO_PASSWORD)throw Error('explicit synthetic-only seed configuration and password required');
 const pool=new pg.Pool({connectionString:process.env.DEMO_DATABASE_URL});const c=await pool.connect();
 const uid=s=>{const h=createHash('sha256').update('irbiam-synthetic-v1:'+s).digest('hex');return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-8'+h.slice(17,20)+'-'+h.slice(20,32);};
@@ -31,6 +32,7 @@ try{
  const skills=['GENERAL_AUDIT','CREDIT','IT','OPERATIONS','COMPLIANCE'];
  for(let n=0;n<auditors.length;n++)for(let k=0;k<skills.length;k++){const rid=u('skill',n*skills.length+k+1);await q("INSERT INTO irbiam.auditor_competency(entity_id,id,auditor_id,skill_code,proficiency,assessed_on,valid_until,evidence_ref,maker_id) VALUES($1,$2,$3,$4,$5,'2025-12-01','2028-12-01','SYNTHETIC',$6) ON CONFLICT(entity_id,id) DO NOTHING",[e,rid,auditors[n],skills[k],3+(n+k)%3,auditor]);await q("UPDATE irbiam.auditor_competency SET status='APPROVED',checker_id=$3,approved_at=now() WHERE entity_id=$1 AND id=$2 AND status='DRAFT'",[e,rid,cae]);}
  for(let n=1;n<=60;n++){const rid=u('skillreq',n);await q("INSERT INTO irbiam.au_skill_requirement(entity_id,id,au_id,skill_code,min_proficiency,evidence_ref,maker_id) VALUES($1,$2,$3,$4,3,'SYNTHETIC',$5) ON CONFLICT(entity_id,id) DO NOTHING",[e,rid,u('au',n),skills[(n-1)%skills.length],auditor]);await q("UPDATE irbiam.au_skill_requirement SET status='APPROVED',checker_id=$3,approved_at=now() WHERE entity_id=$1 AND id=$2 AND status='DRAFT'",[e,rid,cae]);}
+ await seedAuditLifecycle({q,e,u,auditors,auditor,cae});
  await q('COMMIT');
- console.log(JSON.stringify({entity:e,syntheticOnly:true,organizations:30,auditableUnits:60,strategicObjectives:15,processes:75,risks:200,controls:350,events:500,rcsa:200,kri:100,kci:50,roleAccounts:Object.keys(permissions).length+11,auditors:12,fictionalReferences:38,glReconciliations:200,glExceptions:20,approvedRecoveries:50,strategicRiskLinks:200,competencies:60,skillRequirements:60,usernamePattern:'demo_<lowercase role> or demo_auditor_2..12'}));
+ console.log(JSON.stringify({entity:e,syntheticOnly:true,organizations:30,auditableUnits:60,strategicObjectives:15,processes:75,risks:200,controls:350,events:500,rcsa:200,kri:100,kci:50,roleAccounts:Object.keys(permissions).length+11,auditors:12,fictionalReferences:38,glReconciliations:200,glExceptions:20,approvedRecoveries:50,strategicRiskLinks:200,competencies:60,skillRequirements:60,assessments:60,plannedAU:30,engagements:30,workingPapers:30,samples:30,timesheets:30,findings:150,usernamePattern:'demo_<lowercase role> or demo_auditor_2..12'}));
 } catch(e){await q('ROLLBACK');throw e;}finally{c.release();await pool.end();}
